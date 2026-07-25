@@ -25,6 +25,7 @@ type Job = {
   link?: string;
   imageUrl?: string;
   applyUrl?: string;
+  source?: string;
   type?: string;
 };
 
@@ -1367,7 +1368,7 @@ const SwipeApp = ({ session, profile, onEditProfile, onLogout, isMobile, viewpor
     });
 
     try {
-      await recordSwipe(session.userId, String(job.id), direction);
+      await recordSwipe(session.userId, String(job.id), direction, job.source, job);
     } catch (error) {
       console.error('Failed to record swipe on backend.', error);
     }

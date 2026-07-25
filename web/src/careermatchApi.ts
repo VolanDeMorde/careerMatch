@@ -63,7 +63,13 @@ export const fetchJobs = async (
   return data.jobs ?? [];
 };
 
-export const recordSwipe = async (userId: string, jobId: string, direction: SwipeDirection): Promise<void> => {
+export const recordSwipe = async (
+  userId: string,
+  jobId: string,
+  direction: SwipeDirection,
+  source?: string,
+  job?: Job,
+): Promise<void> => {
   const response = await fetch(`${API_BASE_URL}/api/swipe`, {
     method: 'POST',
     headers: {
@@ -73,12 +79,36 @@ export const recordSwipe = async (userId: string, jobId: string, direction: Swip
       userId,
       jobId,
       direction,
+      source,
+      job,
     }),
   });
 
   if (!response.ok) {
     throw new Error(`Failed to record swipe. Status: ${response.status}`);
   }
+};
+
+export type AnalyticsData = {
+  success: boolean;
+  totalSwipes: number;
+  rightSwipes: number;
+  overallConversionRatePercent: number;
+  providerBreakdown: Record<string, {
+    rightSwipes: number;
+    leftSwipes: number;
+    totalSwipes: number;
+    conversionRatePercent: number;
+  }>;
+  topEngagedSkills: Array<{ skill: string; count: number }>;
+};
+
+export const fetchAnalytics = async (): Promise<AnalyticsData> => {
+  const response = await fetch(`${API_BASE_URL}/api/analytics`);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch telemetry analytics. Status: ${response.status}`);
+  }
+  return (await response.json()) as AnalyticsData;
 };
 
 export type CvParseResponse = {

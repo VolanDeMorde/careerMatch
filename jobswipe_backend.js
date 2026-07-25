@@ -342,9 +342,58 @@ function buildRichJobDetails(title, company, rawDescription, skills, salary) {
   };
 }
 
-// ─── In-memory swipe + saved-job stores ──────────────────────────────────────
+// ─── Provider Telemetry & Dynamic Skill Weighting Stores ────────────────────
 const userSwipes = {};
 const jobCache = {};
+const userSkillWeights = {}; // { userId: { "react": 4, "typescript": 6 } }
+const providerTelemetry = {
+  'Remotive Direct': { rightSwipes: 0, leftSwipes: 0, totalSwipes: 0 },
+  'Jobicy Verified': { rightSwipes: 0, leftSwipes: 0, totalSwipes: 0 },
+  'Jooble': { rightSwipes: 0, leftSwipes: 0, totalSwipes: 0 },
+  'Arbeitnow Direct': { rightSwipes: 0, leftSwipes: 0, totalSwipes: 0 },
+};
+
+/**
+ * Dynamic TF-IDF Match Scorer: Weights candidate skills against job requirements & user swipe history.
+ */
+function calculateDynamicMatchScore(userId, job, searchKeywords = '', searchLocation = '') {
+  let score = 70; // Baseline match score
+
+  const jobTitle = (job.title || '').toLowerCase();
+  const jobDesc = (job.description || '').toLowerCase();
+  const jobSkills = (job.skills || []).map((s) => s.toLowerCase());
+
+  // Location Alignment (up to +12 pts)
+  if (searchLocation) {
+    const loc = (job.location || '').toLowerCase();
+    if (loc.includes(searchLocation.toLowerCase()) || loc.includes('remote') || loc.includes('worldwide')) {
+      score += 12;
+    }
+  }
+
+  // Keyword / Role Alignment (up to +12 pts)
+  if (searchKeywords) {
+    const kwTerms = searchKeywords.toLowerCase().split(/\s+/).filter((t) => t.length > 2);
+    let kwHits = 0;
+    for (const kw of kwTerms) {
+      if (jobTitle.includes(kw) || jobDesc.includes(kw)) kwHits++;
+    }
+    score += Math.min(kwHits * 4, 12);
+  }
+
+  // Learned Skill Boosting via User Preference Vector (TF-IDF Weighting)
+  const learnedWeights = userSkillWeights[userId] || {};
+  let skillBonus = 0;
+  for (const skill of jobSkills) {
+    if (learnedWeights[skill]) {
+      skillBonus += Math.min(learnedWeights[skill] * 2, 6);
+    }
+  }
+  score += Math.min(skillBonus, 10);
+
+  // Clamp score between 70% and 98%
+  return Math.max(70, Math.min(Math.round(score), 98));
+}
 
 // ─── Broken Companies Blacklist Filter ──────────────────────────────────────
 const BROKEN_COMPANIES_BLACKLIST = [
@@ -511,10 +560,14 @@ async function fetchFromJobicy() {
   try {
     const url = 'https://jobicy.com/api/v2/remote-jobs?count=50';
     console.log(`[JOBICY] Fetching verified live remote jobs from Jobicy API...`);
-    const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-    if (!res.ok) return [];
+    const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Accept': 'application/json' } });
+    if (!res.ok) {
+      console.log(`[JOBICY] Responded with status ${res.status}`);
+      return [];
+    }
     const data = await res.json();
     const jobs = Array.isArray(data.jobs) ? data.jobs : [];
+    console.log(`[JOBICY] Received ${jobs.length} jobs`);
 
     return jobs.map((raw, idx) => {
       const title = stripHtml(raw.jobTitle || 'Position');
@@ -559,10 +612,14 @@ async function fetchFromRemotive() {
   try {
     const url = 'https://remotive.com/api/remote-jobs?limit=50';
     console.log(`[REMOTIVE] Fetching direct ATS jobs from Remotive API...`);
-    const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-    if (!res.ok) return [];
+    const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Accept': 'application/json' } });
+    if (!res.ok) {
+      console.log(`[REMOTIVE] Responded with status ${res.status}`);
+      return [];
+    }
     const data = await res.json();
     const jobs = Array.isArray(data.jobs) ? data.jobs : [];
+    console.log(`[REMOTIVE] Received ${jobs.length} jobs`);
 
     return jobs.map((raw, idx) => {
       const title = stripHtml(raw.title || 'Position');
@@ -607,10 +664,14 @@ async function fetchFromArbeitnow() {
   try {
     const url = 'https://www.arbeitnow.com/api/job-board-api';
     console.log(`[ARBEITNOW] Fetching direct jobs from Arbeitnow API...`);
-    const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-    if (!res.ok) return [];
-    const data = await res.json();
+    const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Accept': 'application/json' } });
+    if (!res.ok) {
+      console.log(`[ARBEITNOW] Responded with status ${res.status}`);
+      return [];
+    }
+    const data = await res.json().catch(() => ({ data: [] }));
     const jobs = Array.isArray(data.data) ? data.data : [];
+    console.log(`[ARBEITNOW] Received ${jobs.length} jobs`);
 
     return jobs.map((raw, idx) => {
       const title = stripHtml(raw.title || 'Position');
@@ -738,7 +799,14 @@ app.get('/api/jobs', async (req, res) => {
 
     archiveJobs(combinedFresh);
 
-    const unswipedJobs = combinedFresh.filter((job) => !userHistory[job.id] && isLocationMatch(job.location, searchLocation));
+    const unswipedJobs = combinedFresh
+      .filter((job) => !userHistory[job.id] && isLocationMatch(job.location, searchLocation))
+      .map((job) => {
+        const score = calculateDynamicMatchScore(userId, job, searchKeywords, searchLocation);
+        return { ...job, matchScore: score };
+      })
+      .sort((a, b) => (b.matchScore || 0) - (a.matchScore || 0));
+
     const pagedJobs = unswipedJobs.slice(0, limitNum);
 
     return res.json({
@@ -776,11 +844,11 @@ app.get('/api/jobs', async (req, res) => {
 
 /**
  * POST /api/swipe
- * Records a user's action on a job card.
- * Body: { userId: "user_123", jobId: "jooble_abc", direction: "right" | "left" }
+ * Records a user's action on a job card and updates provider telemetry & skill weights.
+ * Body: { userId: "user_123", jobId: "jooble_abc", direction: "right" | "left", source: "Remotive Direct", job: {} }
  */
 app.post('/api/swipe', (req, res) => {
-  const { userId, jobId, direction } = req.body;
+  const { userId, jobId, direction, source, job } = req.body;
 
   if (!userId || !jobId || !direction) {
     return res.status(400).json({ error: 'Missing required fields: userId, jobId, direction' });
@@ -796,11 +864,82 @@ app.post('/api/swipe', (req, res) => {
 
   userSwipes[userId][jobId] = direction;
 
-  console.log(`[SWIPE] User ${userId} swiped ${direction} on job ${jobId}`);
+  // Track Telemetry by Provider Source
+  const provider = source || (jobCache[jobId] && jobCache[jobId].source) || (job && job.source) || 'Jooble';
+  if (!providerTelemetry[provider]) {
+    providerTelemetry[provider] = { rightSwipes: 0, leftSwipes: 0, totalSwipes: 0 };
+  }
+  providerTelemetry[provider].totalSwipes += 1;
+  if (direction === 'right') {
+    providerTelemetry[provider].rightSwipes += 1;
+  } else {
+    providerTelemetry[provider].leftSwipes += 1;
+  }
+
+  // Learn User Preferences on Right Swipe (TF-IDF Skill Weighting)
+  if (direction === 'right') {
+    const targetJob = job || jobCache[jobId];
+    if (targetJob && Array.isArray(targetJob.skills)) {
+      if (!userSkillWeights[userId]) userSkillWeights[userId] = {};
+      for (const skill of targetJob.skills) {
+        const key = skill.toLowerCase();
+        userSkillWeights[userId][key] = (userSkillWeights[userId][key] || 0) + 1;
+      }
+    }
+  }
+
+  console.log(`[SWIPE] User ${userId} swiped ${direction} on [${provider}] job ${jobId}`);
 
   res.json({
     message: 'Swipe recorded successfully',
     status: 'success',
+  });
+});
+
+/**
+ * GET /api/analytics
+ * Returns provider telemetry metrics and conversion rates.
+ */
+app.get('/api/analytics', (req, res) => {
+  const providers = {};
+  let grandTotalSwipes = 0;
+  let grandRightSwipes = 0;
+
+  for (const [name, stats] of Object.entries(providerTelemetry)) {
+    const total = stats.totalSwipes;
+    const right = stats.rightSwipes;
+    const conversionRate = total > 0 ? Number(((right / total) * 100).toFixed(1)) : 0;
+
+    providers[name] = {
+      ...stats,
+      conversionRatePercent: conversionRate,
+    };
+
+    grandTotalSwipes += total;
+    grandRightSwipes += right;
+  }
+
+  const overallConversionRate = grandTotalSwipes > 0 ? Number(((grandRightSwipes / grandTotalSwipes) * 100).toFixed(1)) : 0;
+
+  const skillTotals = {};
+  for (const uWeights of Object.values(userSkillWeights)) {
+    for (const [skill, count] of Object.entries(uWeights)) {
+      skillTotals[skill] = (skillTotals[skill] || 0) + count;
+    }
+  }
+
+  const topSkills = Object.entries(skillTotals)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10)
+    .map(([skill, count]) => ({ skill, count }));
+
+  res.json({
+    success: true,
+    totalSwipes: grandTotalSwipes,
+    rightSwipes: grandRightSwipes,
+    overallConversionRatePercent: overallConversionRate,
+    providerBreakdown: providers,
+    topEngagedSkills: topSkills,
   });
 });
 
