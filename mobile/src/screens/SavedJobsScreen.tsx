@@ -9,35 +9,10 @@ type SavedJobsScreenProps = {
 };
 
 const getRichJobDetails = (job: Job) => {
-  const title = job.title || 'Position';
-  const company = job.company || 'the hiring company';
-  const skillsText = job.skills && job.skills.length > 0 ? job.skills.join(', ') : 'modern tech stacks';
-
-  const description = `${company} is actively seeking an experienced ${title} to lead key technical and product initiatives. In this role, you will take ownership of end-to-end features, drive architectural decisions, and collaborate with cross-functional partners to scale impact.\n\n${job.bio || ''}`;
-
-  const responsibilities = [
-    `Architect, build, and deploy high-quality features for ${title} workflows.`,
-    `Partner with product management and design teams to translate business requirements into technical solutions.`,
-    `Write clean, testable, and maintainable code utilizing ${skillsText}.`,
-    `Perform code reviews, mentor team members, and champion best engineering practices.`,
-    `Monitor production metrics, troubleshoot edge cases, and continuously optimize application performance.`
-  ];
-
-  const qualifications = [
-    `Proven track record as a ${title} or related technical domain.`,
-    `Hands-on experience with ${skillsText}.`,
-    `Deep understanding of modern web standards, API design, and state management.`,
-    `Ability to navigate complex systems and solve ambiguous technical challenges.`,
-    `Strong collaboration skills and clear technical communication.`
-  ];
-
-  const benefits = [
-    `Competitive base salary (${job.salary || 'Market Rate'}) plus performance bonuses / equity options.`,
-    `Full health, dental, and vision insurance coverage.`,
-    `Flexible remote / hybrid schedule with $1,000 home office setup stipend.`,
-    `$1,500 annual learning & conference development budget.`,
-    `Generous PTO, paid holidays, and quarterly mental health wellness days.`
-  ];
+  const description = job.description || job.bio || 'No detailed description provided by employer.';
+  const responsibilities = Array.isArray(job.responsibilities) ? job.responsibilities : [];
+  const qualifications = Array.isArray(job.qualifications) ? job.qualifications : [];
+  const benefits = Array.isArray(job.benefits) ? job.benefits : [];
 
   return { description, responsibilities, qualifications, benefits };
 };
@@ -166,26 +141,32 @@ export const SavedJobsScreen = ({ session }: SavedJobsScreenProps) => {
                     <Text style={styles.sectionBody}>{details.description}</Text>
                   </View>
 
-                  <View style={styles.section}>
-                    <Text style={styles.sectionHeader}>Key Responsibilities</Text>
-                    {details.responsibilities.map((resp, i) => (
-                      <Text key={i} style={styles.bulletItem}>✓ {resp}</Text>
-                    ))}
-                  </View>
+                  {details.responsibilities.length > 0 && (
+                    <View style={styles.section}>
+                      <Text style={styles.sectionHeader}>Key Responsibilities</Text>
+                      {details.responsibilities.map((resp, i) => (
+                        <Text key={i} style={styles.bulletItem}>✓ {resp}</Text>
+                      ))}
+                    </View>
+                  )}
 
-                  <View style={styles.section}>
-                    <Text style={styles.sectionHeader}>Qualifications & Skills</Text>
-                    {details.qualifications.map((qual, i) => (
-                      <Text key={i} style={styles.bulletItem}>• {qual}</Text>
-                    ))}
-                  </View>
+                  {details.qualifications.length > 0 && (
+                    <View style={styles.section}>
+                      <Text style={styles.sectionHeader}>Qualifications & Skills</Text>
+                      {details.qualifications.map((qual, i) => (
+                        <Text key={i} style={styles.bulletItem}>• {qual}</Text>
+                      ))}
+                    </View>
+                  )}
 
-                  <View style={styles.section}>
-                    <Text style={styles.sectionHeader}>Perks & Benefits</Text>
-                    {details.benefits.map((ben, i) => (
-                      <Text key={i} style={styles.bulletItem}>✦ {ben}</Text>
-                    ))}
-                  </View>
+                  {details.benefits.length > 0 && (
+                    <View style={styles.section}>
+                      <Text style={styles.sectionHeader}>Perks & Benefits</Text>
+                      {details.benefits.map((ben, i) => (
+                        <Text key={i} style={styles.bulletItem}>✦ {ben}</Text>
+                      ))}
+                    </View>
+                  )}
 
                   <TouchableOpacity
                     style={styles.modalApplyBtn}

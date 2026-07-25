@@ -670,35 +670,10 @@ const JobCard = ({ job, index, onSwipe, onOpenDetail, cardHeight, isMobile }: Jo
 };
 
 const getRichJobDetails = (job: Job) => {
-  const title = job.title || 'Position';
-  const company = job.company || 'the hiring company';
-  const skillsText = job.skills && job.skills.length > 0 ? job.skills.join(', ') : 'modern tech stacks';
-
-  const description = job.description || `${company} is actively seeking an experienced ${title} to lead key technical and product initiatives. In this role, you will take ownership of end-to-end features, drive architectural decisions, and collaborate with cross-functional partners to scale impact.\n\n${job.bio || ''}`;
-
-  const responsibilities = job.responsibilities || [
-    `Architect, build, and deploy high-quality features for ${title} workflows.`,
-    `Partner with product management and design teams to translate business requirements into technical solutions.`,
-    `Write clean, testable, and maintainable code utilizing ${skillsText}.`,
-    `Perform code reviews, mentor team members, and champion best engineering practices.`,
-    `Monitor production metrics, troubleshoot edge cases, and continuously optimize application performance.`
-  ];
-
-  const qualifications = job.qualifications || [
-    `Proven track record as a ${title} or related technical domain.`,
-    `Hands-on experience with ${skillsText}.`,
-    `Deep understanding of modern web standards, API design, and state management.`,
-    `Ability to navigate complex systems and solve ambiguous technical challenges.`,
-    `Strong collaboration skills and clear technical communication.`
-  ];
-
-  const benefits = job.benefits || [
-    `Competitive base salary (${job.salary || 'Market Rate'}) plus performance bonuses / equity options.`,
-    `Full health, dental, and vision insurance coverage.`,
-    `Flexible remote / hybrid schedule with $1,000 home office setup stipend.`,
-    `$1,500 annual learning & conference development budget.`,
-    `Generous PTO, paid holidays, and quarterly mental health wellness days.`
-  ];
+  const description = job.description || job.bio || 'No detailed description provided by employer.';
+  const responsibilities = Array.isArray(job.responsibilities) ? job.responsibilities : [];
+  const qualifications = Array.isArray(job.qualifications) ? job.qualifications : [];
+  const benefits = Array.isArray(job.benefits) ? job.benefits : [];
 
   return { description, responsibilities, qualifications, benefits };
 };
@@ -743,58 +718,66 @@ const JobDetailModal = ({ job, onClose, onApply }: { job: Job; onClose: () => vo
           )}
         </div>
 
-        <div className="border-t cm-border pt-4 space-y-4">
+        <div className="border-t cm-border pt-4 space-y-5">
           <div>
-            <h3 className="text-xs uppercase tracking-wider font-bold text-cyan-400 mb-1.5">Role Overview</h3>
-            <p className="text-sm leading-relaxed whitespace-pre-line cm-text">
+            <h3 className="text-xs uppercase tracking-wider font-bold text-cyan-400 mb-2">Role Overview</h3>
+            <div className="text-sm leading-relaxed whitespace-pre-line cm-text">
               {details.description}
-            </p>
+            </div>
           </div>
 
-          <div>
-            <h3 className="text-xs uppercase tracking-wider font-bold text-cyan-400 mb-2">Key Responsibilities</h3>
-            <ul className="space-y-1.5">
-              {details.responsibilities.map((resp, i) => (
-                <li key={i} className="text-xs cm-text flex items-start gap-2">
-                  <span className="text-emerald-400 font-bold flex-shrink-0">✓</span>
-                  <span>{resp}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div>
-            <h3 className="text-xs uppercase tracking-wider font-bold text-cyan-400 mb-2">Qualifications & Skills</h3>
-            <ul className="space-y-1.5 mb-3">
-              {details.qualifications.map((qual, i) => (
-                <li key={i} className="text-xs cm-text flex items-start gap-2">
-                  <span className="text-cyan-400 flex-shrink-0">•</span>
-                  <span>{qual}</span>
-                </li>
-              ))}
-            </ul>
-            {job.skills && job.skills.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {job.skills.map((skill) => (
-                  <span key={skill} className="px-2.5 py-1 bg-slate-800/80 border border-slate-700/80 rounded-lg text-xs font-medium text-slate-200">
-                    {skill}
-                  </span>
+          {details.responsibilities.length > 0 && (
+            <div>
+              <h3 className="text-xs uppercase tracking-wider font-bold text-cyan-400 mb-2">Key Responsibilities</h3>
+              <ul className="space-y-1.5">
+                {details.responsibilities.map((resp, i) => (
+                  <li key={i} className="text-xs cm-text flex items-start gap-2">
+                    <span className="text-emerald-400 font-bold flex-shrink-0">✓</span>
+                    <span>{resp}</span>
+                  </li>
                 ))}
-              </div>
-            )}
-          </div>
+              </ul>
+            </div>
+          )}
 
-          <div>
-            <h3 className="text-xs uppercase tracking-wider font-bold text-cyan-400 mb-2">Perks & Benefits</h3>
-            <ul className="space-y-1.5">
-              {details.benefits.map((ben, i) => (
-                <li key={i} className="text-xs cm-text flex items-start gap-2">
-                  <span className="text-amber-400 flex-shrink-0">✦</span>
-                  <span>{ben}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          {(details.qualifications.length > 0 || (job.skills && job.skills.length > 0)) && (
+            <div>
+              <h3 className="text-xs uppercase tracking-wider font-bold text-cyan-400 mb-2">Qualifications & Skills</h3>
+              {details.qualifications.length > 0 && (
+                <ul className="space-y-1.5 mb-3">
+                  {details.qualifications.map((qual, i) => (
+                    <li key={i} className="text-xs cm-text flex items-start gap-2">
+                      <span className="text-cyan-400 flex-shrink-0">•</span>
+                      <span>{qual}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {job.skills && job.skills.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {job.skills.map((skill) => (
+                    <span key={skill} className="px-2.5 py-1 bg-slate-800/80 border border-slate-700/80 rounded-lg text-xs font-medium text-slate-200">
+                      {skill}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {details.benefits.length > 0 && (
+            <div>
+              <h3 className="text-xs uppercase tracking-wider font-bold text-cyan-400 mb-2">Perks & Benefits</h3>
+              <ul className="space-y-1.5">
+                {details.benefits.map((ben, i) => (
+                  <li key={i} className="text-xs cm-text flex items-start gap-2">
+                    <span className="text-amber-400 flex-shrink-0">✦</span>
+                    <span>{ben}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {job.matchReasons && job.matchReasons.length > 0 && (
             <div>

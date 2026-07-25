@@ -267,38 +267,79 @@ app.post('/api/parse-cv', upload.single('cv'), async (req, res) => {
   }
 });
 
-function buildRichJobDetails(title, company, snippet, skills, salary) {
-  const cleanTitle = title || 'Position';
-  const cleanCompany = company || 'the hiring team';
-  const skillsList = skills && skills.length > 0 ? skills.join(', ') : 'modern tech stacks';
+/**
+ * Format raw HTML/text into clean readable paragraphs with preserved line breaks and list bullet points.
+ */
+function formatCleanDescription(rawText) {
+  if (!rawText) return 'No detailed description provided by employer.';
 
-  const description = `${cleanCompany} is actively seeking an experienced ${cleanTitle} to lead key technical and product initiatives. In this role, you will take ownership of end-to-end features, drive architectural decisions, and collaborate with cross-functional partners to scale impact.\n\n${snippet || 'Great opportunity to grow your career and work with a high-performing team.'}`;
+  let clean = String(rawText)
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n\n')
+    .replace(/<\/div>/gi, '\n')
+    .replace(/<\/li>/gi, '\n')
+    .replace(/<li[^>]*>/gi, '• ')
+    .replace(/<h[1-6][^>]*>(.*?)<\/h[1-6]>/gi, '\n\n**$1**\n')
+    .replace(/<[^>]+>/g, '') // Strip remaining HTML tags
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/\r\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n') // Collapse excessive newlines to double newline
+    .trim();
 
-  const responsibilities = [
-    `Architect, build, and deploy high-quality features for ${cleanTitle} workflows.`,
-    `Partner with product management and design teams to translate business requirements into technical solutions.`,
-    `Write clean, testable, and maintainable code utilizing ${skillsList}.`,
-    `Perform code reviews, mentor team members, and champion best engineering practices.`,
-    `Monitor production metrics, troubleshoot edge cases, and continuously optimize application performance.`
-  ];
+  return clean || 'No detailed description provided by employer.';
+}
 
-  const qualifications = [
-    `Proven track record as a ${cleanTitle} or related technical domain.`,
-    `Hands-on experience with ${skillsList}.`,
-    `Deep understanding of modern web standards, API design, and state management.`,
-    `Ability to navigate complex systems and solve ambiguous technical challenges.`,
-    `Strong collaboration skills and clear technical communication.`
-  ];
+/**
+ * Extract authentic responsibilities, qualifications, and benefits ONLY if present in provider payload text.
+ * NEVER generates fake or synthetic template data.
+ */
+function buildRichJobDetails(title, company, rawDescription, skills, salary) {
+  const cleanDescription = formatCleanDescription(rawDescription);
 
-  const benefits = [
-    `Competitive base salary (${salary || 'Market Rate'}) plus performance bonuses / equity.`,
-    `Full health, dental, and vision insurance coverage.`,
-    `Flexible remote / hybrid schedule with $1,000 home office setup stipend.`,
-    `$1,500 annual learning & conference development budget.`,
-    `Generous PTO, paid holidays, and quarterly mental health wellness days.`
-  ];
+  const responsibilities = [];
+  const qualifications = [];
+  const benefits = [];
 
-  return { description, responsibilities, qualifications, benefits };
+  // Parse lines to check if provider payload contains section headers
+  const lines = cleanDescription.split('\n').map((l) => l.trim()).filter(Boolean);
+  let currentSection = 'desc';
+
+  for (const line of lines) {
+    const lower = line.toLowerCase();
+
+    // Detect section headers in provider text
+    if (lower.includes('responsibilit') || lower.includes('what you will do') || lower.includes('key duties') || lower.includes('the role')) {
+      currentSection = 'resp';
+      continue;
+    } else if (lower.includes('qualification') || lower.includes('requirement') || lower.includes('what you bring') || lower.includes('skills & experience') || lower.includes('who you are')) {
+      currentSection = 'qual';
+      continue;
+    } else if (lower.includes('benefit') || lower.includes('perks') || lower.includes('what we offer') || lower.includes('compensation & benefits')) {
+      currentSection = 'ben';
+      continue;
+    }
+
+    // Extract bullet points or clean items for identified sections
+    if (line.startsWith('•') || line.startsWith('-') || line.startsWith('*') || line.startsWith('✓')) {
+      const cleanItem = line.replace(/^[•\-*\u2713]\s*/, '').trim();
+      if (cleanItem.length > 5) {
+        if (currentSection === 'resp') responsibilities.push(cleanItem);
+        else if (currentSection === 'qual') qualifications.push(cleanItem);
+        else if (currentSection === 'ben') benefits.push(cleanItem);
+      }
+    }
+  }
+
+  return {
+    description: cleanDescription,
+    responsibilities,
+    qualifications,
+    benefits,
+  };
 }
 
 // ─── In-memory swipe + saved-job stores ──────────────────────────────────────
@@ -429,6 +470,41 @@ function isLocationMatch(jobLocation, targetLocation) {
 }
 
 /**
+ * Transform a raw Jooble job object into the shape our React frontend expects.
+ */
+function formatJoobleJob(rawJob, index) {
+  const title = stripHtml(rawJob.title || 'Untitled Position');
+  const company = rawJob.company || 'Company not listed';
+  const rawDesc = rawJob.snippet || rawJob.description || '';
+  const skills = extractSkills(title, stripHtml(rawDesc));
+  const salary = rawJob.salary || 'Compensation listed on site';
+  const richDetails = buildRichJobDetails(title, company, rawDesc, skills, salary);
+
+  const link = rawJob.link || 'https://jooble.org';
+
+  return {
+    id: rawJob.id ? String(rawJob.id) : `jooble_${Date.now()}_${index}`,
+    title,
+    company,
+    companyUrl: 'https://jooble.org',
+    location: rawJob.location || 'Remote',
+    salary,
+    bio: richDetails.description.slice(0, 250) + (richDetails.description.length > 250 ? '...' : ''),
+    description: richDetails.description,
+    responsibilities: richDetails.responsibilities,
+    qualifications: richDetails.qualifications,
+    benefits: richDetails.benefits,
+    skills,
+    link,
+    applyUrl: link,
+    joobleLink: link,
+    source: rawJob.source || 'Jooble',
+    type: rawJob.type || 'Full Time',
+    updated: rawJob.updated || new Date().toISOString(),
+  };
+}
+
+/**
  * Fetch jobs from Jobicy API (100% Verified Real Direct Application URLs).
  */
 async function fetchFromJobicy() {
@@ -443,10 +519,10 @@ async function fetchFromJobicy() {
     return jobs.map((raw, idx) => {
       const title = stripHtml(raw.jobTitle || 'Position');
       const company = raw.companyName || 'Company';
-      const cleanSnippet = stripHtml(raw.jobDescription || '');
-      const skills = extractSkills(title, cleanSnippet);
+      const rawDesc = raw.jobDescription || '';
+      const skills = extractSkills(title, stripHtml(rawDesc));
       const salary = raw.annualSalaryMin ? `$${raw.annualSalaryMin} - $${raw.annualSalaryMax} ${raw.salaryCurrency || 'USD'}` : 'Market Competitive';
-      const richDetails = buildRichJobDetails(title, company, cleanSnippet, skills, salary);
+      const richDetails = buildRichJobDetails(title, company, rawDesc, skills, salary);
 
       const directApplyUrl = raw.url || raw.jobGeo || 'https://jobicy.com';
 
@@ -457,7 +533,7 @@ async function fetchFromJobicy() {
         companyUrl: raw.companyWebsite || `https://jobicy.com`,
         location: raw.jobGeo || 'Remote',
         salary,
-        bio: cleanSnippet.slice(0, 300) || 'No description provided.',
+        bio: richDetails.description.slice(0, 250) + (richDetails.description.length > 250 ? '...' : ''),
         description: richDetails.description,
         responsibilities: richDetails.responsibilities,
         qualifications: richDetails.qualifications,
@@ -491,10 +567,10 @@ async function fetchFromRemotive() {
     return jobs.map((raw, idx) => {
       const title = stripHtml(raw.title || 'Position');
       const company = raw.company_name || 'Company';
-      const cleanSnippet = stripHtml(raw.description || '');
-      const skills = extractSkills(title, cleanSnippet);
+      const rawDesc = raw.description || '';
+      const skills = extractSkills(title, stripHtml(rawDesc));
       const salary = raw.salary || 'Competitive Market Rate';
-      const richDetails = buildRichJobDetails(title, company, cleanSnippet, skills, salary);
+      const richDetails = buildRichJobDetails(title, company, rawDesc, skills, salary);
 
       const directApplyUrl = raw.url || raw.job_application_url;
 
@@ -505,7 +581,7 @@ async function fetchFromRemotive() {
         companyUrl: 'https://remotive.com',
         location: raw.candidate_required_location || 'Remote',
         salary,
-        bio: cleanSnippet.slice(0, 300) || 'No description provided.',
+        bio: richDetails.description.slice(0, 250) + (richDetails.description.length > 250 ? '...' : ''),
         description: richDetails.description,
         responsibilities: richDetails.responsibilities,
         qualifications: richDetails.qualifications,
@@ -539,10 +615,10 @@ async function fetchFromArbeitnow() {
     return jobs.map((raw, idx) => {
       const title = stripHtml(raw.title || 'Position');
       const company = raw.company_name || 'Company';
-      const cleanSnippet = stripHtml(raw.description || '');
-      const skills = extractSkills(title, cleanSnippet);
+      const rawDesc = raw.description || '';
+      const skills = extractSkills(title, stripHtml(rawDesc));
       const salary = 'Market Salary';
-      const richDetails = buildRichJobDetails(title, company, cleanSnippet, skills, salary);
+      const richDetails = buildRichJobDetails(title, company, rawDesc, skills, salary);
 
       const directApplyUrl = raw.url;
 
@@ -553,7 +629,7 @@ async function fetchFromArbeitnow() {
         companyUrl: 'https://www.arbeitnow.com',
         location: raw.location || 'Remote',
         salary,
-        bio: cleanSnippet.slice(0, 300) || 'No description provided.',
+        bio: richDetails.description.slice(0, 250) + (richDetails.description.length > 250 ? '...' : ''),
         description: richDetails.description,
         responsibilities: richDetails.responsibilities,
         qualifications: richDetails.qualifications,
