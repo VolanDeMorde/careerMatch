@@ -1,0 +1,26 @@
+{
+  "name": "careermatch-monorepo",
+  "version": "1.0.0",
+  "description": "CareerMatch - Tinder-for-jobs mobile & web application with Express backend",
+  "main": "jobswipe_backend.js",
+  "scripts": {
+    "start": "node jobswipe_backend.js",
+    "dev:backend": "node jobswipe_backend.js",
+    "dev:web": "npm --prefix web run dev",
+    "dev:mobile": "npm --prefix mobile run start",
+    "dev": "concurrently --kill-others-on-fail \"npm run dev:backend\" \"npm run dev:web\"",
+    "build:web": "npm --prefix web run build",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "concurrently": "^9.1.2",
+    "cors": "^2.8.5",
+    "dotenv": "^17.0.0",
+    "express": "^4.21.2",
+    "firebase-admin": "^13.0.2",
+    "mammoth": "^1.9.0",
+    "multer": "^1.4.5-lts.1",
+    "pdf-parse": "^1.1.1"
+  },
+  "private": true
+}

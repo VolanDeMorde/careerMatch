@@ -1,0 +1,85 @@
+@import 'tailwindcss';
+
+:root {
+  --cm-primary: #06b6d4;
+  --cm-accent: #a855f7;
+  --cm-bg: #f3f4f6;
+  --cm-card: #ffffff;
+  --cm-text: #1f2937;
+  --cm-muted: #4b5563;
+  --cm-border: #d1d5db;
+}
+
+html[data-theme='dark'] {
+  --cm-primary: #06b6d4;
+  --cm-accent: #a855f7;
+  --cm-bg: #111827;
+  --cm-card: #1f2937;
+  --cm-text: #f9fafb;
+  --cm-muted: #cbd5e1;
+  --cm-border: #374151;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  background: var(--cm-bg);
+  color: var(--cm-text);
+}
+
+.cm-bg {
+  background: var(--cm-bg);
+  color: var(--cm-text);
+}
+
+.cm-card {
+  background: var(--cm-card);
+  color: var(--cm-text);
+}
+
+.cm-muted {
+  color: var(--cm-muted);
+}
+
+.cm-border {
+  border-color: var(--cm-border);
+}
+
+.cm-primary-bg {
+  background: var(--cm-primary);
+  color: #ffffff;
+}
+
+.cm-accent-bg {
+  background: var(--cm-accent);
+  color: #ffffff;
+}
+
+.cm-primary-text {
+  color: var(--cm-primary);
+}
+
+.cm-accent-text {
+  color: var(--cm-accent);
+}
+
+.cm-input {
+  background: var(--cm-card);
+  color: var(--cm-text);
+  border: 1px solid var(--cm-border);
+}
+
+.cm-input::placeholder {
+  color: var(--cm-muted);
+  opacity: 0.7;
+}
+

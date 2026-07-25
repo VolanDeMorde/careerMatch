@@ -1,0 +1,481 @@
+CareerMatch: Copilot Build Plan
+
+Project Overview: A "Tinder-for-jobs" mobile application built with React Native (Expo) where users can swipe right to save/apply for jobs and swipe left to pass.
+
+Core Product Vision (Must-Have Flow):
+
+User signs up or logs in.
+
+User creates a profile including CV/resume, skills, preferred role, location, salary range, and experience level.
+
+Matching logic ranks jobs by relevance to that profile.
+
+User receives a swipe deck of recommended jobs and swipes:
+
+Right = interested/save/apply later
+
+Left = pass
+
+Future recommendations adapt based on swipe history + profile updates.
+
+Swipe-to-Save and Apply Flow (Required Behavior):
+
+When user swipes right on a job card, the job is saved to the user profile.
+
+User can open Dashboard to view saved jobs in more detail.
+
+From job detail, user can click Apply and app redirects user to the official job posting page.
+
+User can track status per saved job (Saved, Reviewed, Applied, Archived).
+
+AI Assistant Instructions:
+
+Role: You are an expert React Native developer using Expo, react-native-reanimated, and react-native-gesture-handler.
+
+Style: Write clean, modular, functional components. Use NativeWind (Tailwind for React Native) for styling.
+
+Execution: Do not build the whole app at once. Wait for the user to prompt you with "Execute Phase X".
+
+Phase 1: Environment & Initialization
+
+Goal: Set up the basic Expo app and install required dependencies.
+
+Initialize a new Expo project using TypeScript.
+
+Install core dependencies for animations and gestures:
+
+react-native-reanimated
+
+react-native-gesture-handler
+
+Install styling dependencies:
+
+nativewind and tailwindcss (Configure tailwind.config.js and babel.config.js accordingly).
+
+Install icon library:
+
+lucide-react-native
+
+Clean up App.tsx to display a simple "Hello CareerMatch" text using NativeWind classes to verify the setup works.
+
+Phase 2: Project Structure & Mock Data
+
+Goal: Establish a scalable folder structure and create our initial job data.
+
+Create the following folder structure in the root directory:
+
+/src/components (Reusable UI elements)
+
+/src/screens (Main views)
+
+/src/data (Mock data and API logic)
+
+/src/types (TypeScript interfaces)
+
+Create /src/types/job.ts:
+
+Define a Job interface with fields: id, title, company, location, salary, bio, skills (array of strings), and imageUrl.
+
+Create /src/data/mockJobs.ts:
+
+Export an array of 5-10 mock Job objects using realistic tech industry data.
+
+Use placeholder image URLs for the imageUrl.
+
+Phase 3: The JobCard Component (UI Only)
+
+Goal: Build the visual representation of a single job profile without the swiping logic yet.
+
+Create /src/components/JobCard.tsx.
+
+Structure the card to take up most of the screen width and height (e.g., h-[600px] w-full).
+
+Implement an absolute positioned <Image> background using the job's imageUrl.
+
+Add a <LinearGradient> overlay (from expo-linear-gradient) at the bottom of the card so white text is readable over the image.
+
+Layout the text elements over the gradient using NativeWind:
+
+"Hiring" and "Salary" badges at the top of the text block.
+
+Job Title (Large, bold text).
+
+Company & Location (Medium text, side-by-side with a map pin icon).
+
+Bio snippet (Italicized, clamped to 3-4 lines).
+
+Skills tags (Wrapped flexbox row of small pill-shaped elements).
+
+Phase 4: Swiping Gestures & Animations
+
+Goal: Wrap the JobCard in gesture handlers to enable Tinder-like physics.
+
+Update JobCard.tsx to use PanGestureHandler from react-native-gesture-handler and Animated.View from react-native-reanimated.
+
+Implement useSharedValue for X-axis translation (translateX).
+
+Create an animatedStyle that links translateX to:
+
+Rotation: Card tilts slightly as it moves off-center (e.g., -20 degrees at -200px, +20 degrees at +200px).
+
+Opacity: The "Like" stamp fades in when swiping right; the "Nope" stamp fades in when swiping left.
+
+Implement withSpring for snap-back physics if the user releases the card before a specific threshold (e.g., 100 pixels).
+
+If the threshold is crossed, animate the card entirely off-screen and trigger an onSwipe(direction) callback function.
+
+Phase 5: The Main Screen & Stack Logic
+
+Goal: Render the deck of cards and handle state when a card is swiped.
+
+Create /src/screens/SwipeScreen.tsx.
+
+Set up state to hold the array of jobs (const [deck, setDeck] = useState(mockJobs)).
+
+Render the top two cards of the deck array.
+
+Map through deck.slice(0, 2).
+
+Pass the onSwipe callback to the top card.
+
+Use z-index and a slight scale down (0.95) / translation down for the second card so it looks like it's resting behind the first.
+
+In the onSwipe callback:
+
+If swiped Right, log "Saved Job X".
+
+If swiped Left, log "Skipped Job X".
+
+Update the state by removing the top card from the deck array (setDeck(prev => prev.slice(1))).
+
+Handle the "Empty State": If deck.length === 0, render a "You're all caught up!" message with a refresh button.
+
+Phase 6: Action Buttons
+
+Goal: Add manual swipe controls below the card.
+
+Create /src/components/ActionButtons.tsx.
+
+Build a row containing two large, circular, elevated buttons (an 'X' for pass, a 'Check' or 'Heart' for like) using lucide-react-native icons.
+
+Place these buttons at the bottom of SwipeScreen.tsx.
+
+Connect these buttons to manually trigger the translateX animation on the top card and invoke the onSwipe logic.
+
+Phase 7: Next Steps (Post-MVP)
+
+For future AI prompts once Phases 1-6 are complete:
+
+Set up a Supabase project and replace mockJobs with a real database fetch.
+
+Create a "Saved Jobs" screen using React Navigation to display jobs the user swiped right on.
+
+Integrate a Job Data API (like JobDataAPI) in a backend edge function to automatically populate the Supabase database.
+
+Phase 8: Authentication & User Accounts
+
+Goal: Add real user identity so each swipe deck and saved jobs list is user-specific.
+
+Set up Supabase Auth (email/password initially).
+
+Create auth screens:
+
+Sign Up
+
+Login
+
+Forgot Password (optional in MVP, recommended)
+
+Persist session securely and restore user session on app launch.
+
+Protect app routes so unauthenticated users only see auth screens.
+
+Phase 9: Profile + CV Onboarding
+
+Goal: Collect job preference signals needed for matching.
+
+Create user profile table (e.g., profiles) with:
+
+full_name
+
+headline
+
+preferred_roles (array)
+
+skills (array)
+
+preferred_locations (array)
+
+salary_min / salary_max
+
+experience_level
+
+remote_preference
+
+Create onboarding screen flow to capture profile fields.
+
+Add CV upload (PDF/DOC) to Supabase Storage.
+
+Store cv_url in profile.
+
+Optional: Extract CV text server-side and store parsed skills/keywords for better ranking.
+
+Phase 10: Recommendation Algorithm (MVP)
+
+Goal: Return a personalized, ranked job deck per user.
+
+Create a matching score for each candidate job using weighted components:
+
+Skill overlap score
+
+Role/title similarity
+
+Location fit (remote/hybrid/on-site)
+
+Salary fit
+
+Experience fit
+
+Penalty if user already swiped on the job
+
+Use deterministic scoring first (rule-based) before introducing ML.
+
+Expose endpoint/service:
+
+GET /api/recommendations?userId=...
+
+Return top N ranked jobs for deck.
+
+Phase 11: Swipe Feedback Loop
+
+Goal: Make recommendations adapt as the user swipes.
+
+Persist swipes with timestamps and metadata.
+
+Boost similar jobs after right swipes.
+
+Down-rank similar jobs after left swipes.
+
+Add optional "Why this job" explanation badges (e.g., "Skill match: React, TypeScript").
+
+Phase 12: Apply/Save Funnel
+
+Goal: Turn right swipes into meaningful job application actions.
+
+Saved jobs screen grouped by status:
+
+Saved
+
+Applied
+
+Archived
+
+Add Dashboard screen as the main management view for saved jobs.
+
+Dashboard capabilities:
+
+Open full job detail view (description, requirements, compensation, company links).
+
+Show source URL for each job.
+
+Track job status timeline (Saved -> Reviewed -> Applied).
+
+Add CTA on each saved job:
+
+Apply Now (external link)
+
+Mark Applied
+
+Remove
+
+Apply behavior:
+
+Primary Apply button redirects user to the external job page in browser.
+
+After redirect/open, prompt user to mark application state (Applied / Not Yet).
+
+Track conversion metrics:
+
+right swipe rate
+
+save-to-apply rate
+
+profile completion rate
+
+Phase 13: Pro User Workflow (Guided Auto-Apply)
+
+Goal: Offer premium automation for users who want faster application throughput.
+
+Plan: "Pro Auto-Apply Workflow"
+
+User enables Pro mode and explicitly opts in with consent.
+
+User configures auto-apply preferences:
+
+Target roles and keywords
+
+Location constraints
+
+Salary floor
+
+Required match score threshold
+
+Blacklisted companies
+
+Application cadence (max per day/week)
+
+System checks each saved/right-swiped job against preferences.
+
+If criteria pass, workflow can:
+
+Open application link automatically
+
+Pre-fill stored profile fields (where supported)
+
+Queue user confirmation step or submit automatically based on user setting
+
+Store full audit log per action (time, job, result, reason).
+
+Safety and compliance rules:
+
+Default mode is manual confirmation before submit.
+
+Auto-submit only after explicit user toggle + confirmation checkpoint.
+
+Respect anti-bot / platform rules; if automation is not allowed, fallback to "guided apply" only.
+
+Rate-limit all actions to avoid spam behavior.
+
+Allow immediate pause/disable of Pro workflow.
+
+MVP implementation approach (local-first):
+
+Represent workflow as queued tasks in local storage first.
+
+Expose queue status in Dashboard (Pending, Processing, Completed, Failed).
+
+When moving to production, migrate queue and audit logs to backend database.
+
+Implementation Notes (Alignment Guardrails)
+
+Keep React Native (Expo) as primary client target.
+
+Current web prototype can be used for quick interaction testing but should not replace the Expo build plan.
+
+Do not hardcode a single user ID in production flows; always use authenticated user identity.
+
+Always filter recommendation feed by "not yet swiped by this user".
+
+CSV job catalogs are acceptable for local iteration, but production should use database + API ingestion.
+
+Current Execution Status (Project Snapshot)
+
+Completed in this workspace (implemented and build-validated):
+
+- Mobile App (React Native Expo in /mobile):
+  - Phases 1-6: Full swipe deck UI with react-native-reanimated tilt physics, react-native-gesture-handler, LIKE/NOPE stamps, action buttons.
+  - Auth view (AuthScreen.tsx), Profile Onboarding (OnboardingScreen.tsx) with CV document picker.
+  - Bottom Tab Navigation (TabNavigator.tsx) & Saved Jobs dashboard (SavedJobsScreen.tsx).
+  - Dynamic API base URL resolution supporting environment overrides (EXPO_PUBLIC_API_URL).
+  - Firebase Client configuration (mobile/src/firebaseConfig.ts).
+
+- Core product flow on Web Application (/web):
+  - Landing page -> Auth -> Multi-step Profile onboarding wizard -> Swipe deck -> Saved dashboard -> Apply redirect.
+  - Theme system with dark/light toggle and cyan/purple palette (#06B6D4 / #A855F7).
+  - Match score calculation & "Why this match" explanation badges per job card.
+  - Undo last swipe (time-boxed) & desktop keyboard shortcuts (Arrow keys, Backspace).
+  - Firebase Client configuration (web/src/firebaseConfig.ts).
+
+- Backend API (jobswipe_backend.js):
+  - Jooble live job search API integration with category mapping and skill extraction.
+  - Unswiped feed filtering per user and saved-jobs retrieval.
+  - Multi-part CV parsing endpoint (/api/parse-cv) extracting skills, roles, and headlines from PDF and DOCX files.
+  - CSV catalog integrity & duplicate row diagnostic endpoint (/api/csv/validate).
+  - Pro Guided Auto-Apply Task Queue (/api/pro/queue) and Audit Log endpoint (/api/pro/audit).
+  - Firebase Admin SDK support (Firestore, Auth, Storage) alongside seamless local fallback storage.
+
+- Root Workspace & Environment Setup:
+  - Root package.json with scripts (`npm start`, `npm run dev`, `npm run dev:web`, `npm run dev:mobile`, `npm run build:web`, `npm test`).
+  - `.env.example` templates for root and mobile app environment variables.
+  - Automated Node.js test suite in `/tests/backend.test.js`.
+
+Phase 14: Conversion & UX Quality Improvements
+
+Goal: Improve onboarding completion, retention, and explainability.
+
+- Convert profile onboarding into a 3-step wizard with progress indicator.
+- Auto-save each onboarding step and support "continue later".
+- Add "Why this match" expandable explanation on each job card using scoring factors.
+- Add undo last swipe (time-boxed) and keyboard shortcuts on desktop.
+- Add quick filters above deck (remote, salary band, role family).
+
+Acceptance criteria:
+
+- User can recover from accidental swipe within a short window.
+- Users can complete onboarding progressively without data loss.
+- Each recommendation can show at least 2 explicit match reasons.
+
+Phase 15: Backend Robustness & Data Integrity
+
+Goal: Make local API resilient and easier to operate.
+
+- Add startup diagnostics for CSV availability, headers, and parse counts.
+- Keep server alive with empty catalog + warnings instead of hard failures.
+- Add duplicate detection/reporting (id + company/title/location fingerprint).
+- Expand /api/csv/validate with line-level issues and severity levels.
+- Add structured log format for key API events and errors.
+
+Acceptance criteria:
+
+- Backend starts even with one or more invalid CSV files.
+- Validation endpoint clearly reports what to fix and where.
+- Duplicate rows are detected and surfaced.
+
+Phase 16: Funnel Analytics & Workflow Tracking
+
+Goal: Track meaningful outcomes from swipe to application.
+
+- Track stage transitions: saved -> reviewed -> applied -> archived with timestamps.
+- Add user-level weekly summary metrics:
+	- Right swipe rate
+	- Save-to-apply rate
+	- Profile completion rate
+- Add dashboard widgets for conversion by category.
+- Add reminder nudges for stale saved jobs.
+
+Acceptance criteria:
+
+- Dashboard displays conversion funnel metrics for current user.
+- Status transitions are persisted and queryable.
+
+Phase 17: Production Readiness Migration
+
+Goal: Move from local-first prototype to production-safe architecture.
+
+- Replace local auth with Supabase/Auth provider.
+- Move profiles, swipes, and saved jobs to database tables.
+- Add shared API contracts/types between frontend and backend.
+- Add automated tests:
+	- Unit tests for ranking logic.
+	- Integration tests for swipe/save/apply.
+	- E2E happy path from landing to apply.
+
+Acceptance criteria:
+
+- No core user data depends on localStorage only.
+- Critical flows are covered by automated tests in CI.
+
+Phase 18: Pro Workflow Foundation
+
+Goal: Implement compliant guided automation primitives.
+
+- Add opt-in Pro preferences (roles, salary floor, blacklist, cadence).
+- Add local task queue abstraction with statuses (pending/processing/completed/failed).
+- Add action audit log with reason codes and timestamps.
+- Default to manual-confirm mode; require explicit toggle for any auto-submit behavior.
+
+Acceptance criteria:
+
+- User can pause/resume workflow instantly.
+- Every action has an audit entry and reason.
+- Unsafe/unsupported automation paths fallback to guided manual steps.
