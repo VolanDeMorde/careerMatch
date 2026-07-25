@@ -76,21 +76,12 @@ export const OnboardingScreen = ({ session, initialProfile, onCompleted, onCance
     const skills = skillsInput.split(',').map(s => s.trim()).filter(Boolean);
     const locations = locationsInput.split(',').map(l => l.trim()).filter(Boolean);
 
-    if (!fullName.trim()) {
-      setErrorMsg('Full name is required.');
-      return;
-    }
-    if (roles.length === 0 || skills.length === 0 || locations.length === 0) {
-      setErrorMsg('Please enter preferred roles, skills, and locations.');
-      return;
-    }
-
     const profile: UserProfile = {
-      fullName: fullName.trim(),
-      headline: headline.trim() || roles[0],
-      preferredRoles: roles,
-      skills,
-      preferredLocations: locations,
+      fullName: fullName.trim() || session.name || 'Candidate',
+      headline: headline.trim() || (roles[0] ?? 'Software Professional'),
+      preferredRoles: roles.length > 0 ? roles : ['Developer', 'Software Engineer'],
+      skills: skills.length > 0 ? skills : ['Software', 'TypeScript', 'React'],
+      preferredLocations: locations.length > 0 ? locations : ['Remote'],
       salaryMin: Number(salaryMin) || 80000,
       salaryMax: Number(salaryMax) || 150000,
       experienceLevel,

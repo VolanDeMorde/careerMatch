@@ -72,9 +72,9 @@ type UserProfile = {
   salaryMax: number;
   experienceLevel: ExperienceLevel;
   remotePreference: RemotePreference;
-  cvUrl: string;
-  cvFileName: string;
-  cvUploadedAt: string;
+  cvUrl?: string;
+  cvFileName?: string;
+  cvUploadedAt?: string;
 };
 
 
@@ -1036,47 +1036,25 @@ const ProfileOnboarding = ({ session, initialProfile, onCompleted, onCancelEdit,
     const roles = parseCommaList(preferredRolesInput);
     const skills = parseCommaList(skillsInput);
     const locations = parseCommaList(locationsInput);
-    const salaryMinNum = Number.parseInt(salaryMin, 10);
-    const salaryMaxNum = Number.parseInt(salaryMax, 10);
+    const parsedMin = Number.parseInt(salaryMin, 10);
+    const parsedMax = Number.parseInt(salaryMax, 10);
 
-    if (!fullName.trim()) {
-      setMessage('Full name is required.');
-      return;
-    }
-
-    if (roles.length === 0 || skills.length === 0 || locations.length === 0) {
-      setMessage('Please fill roles, skills, and preferred locations.');
-      return;
-    }
-
-    if (!Number.isFinite(salaryMinNum) || !Number.isFinite(salaryMaxNum) || salaryMinNum <= 0 || salaryMaxNum <= 0) {
-      setMessage('Please enter valid salary range values.');
-      return;
-    }
-
-    if (salaryMaxNum < salaryMinNum) {
-      setMessage('Salary max must be greater than or equal to salary min.');
-      return;
-    }
-
-    if (!cvFileName) {
-      setMessage('Please upload your CV (PDF/DOC) to continue.');
-      return;
-    }
+    const salaryMinNum = Number.isFinite(parsedMin) && parsedMin > 0 ? parsedMin : 80000;
+    const salaryMaxNum = Number.isFinite(parsedMax) && parsedMax >= salaryMinNum ? parsedMax : 160000;
 
     const profile: UserProfile = {
-      fullName: fullName.trim(),
-      headline: headline.trim(),
-      preferredRoles: roles,
-      skills,
-      preferredLocations: locations,
+      fullName: fullName.trim() || session.name || 'Candidate',
+      headline: headline.trim() || (roles[0] ?? 'Software Professional'),
+      preferredRoles: roles.length > 0 ? roles : ['Developer', 'Software Engineer'],
+      skills: skills.length > 0 ? skills : ['Software', 'TypeScript', 'React'],
+      preferredLocations: locations.length > 0 ? locations : ['Remote'],
       salaryMin: salaryMinNum,
       salaryMax: salaryMaxNum,
       experienceLevel,
       remotePreference,
-      cvUrl: `local://cv/${session.userId}/${encodeURIComponent(cvFileName)}`,
-      cvFileName,
-      cvUploadedAt: cvUploadedAt || new Date().toISOString(),
+      cvUrl: cvFileName ? `local://cv/${session.userId}/${encodeURIComponent(cvFileName)}` : undefined,
+      cvFileName: cvFileName || undefined,
+      cvUploadedAt: cvFileName ? (cvUploadedAt || new Date().toISOString()) : undefined,
     };
 
     saveProfile(session.userId, profile);
