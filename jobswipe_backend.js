@@ -45,7 +45,7 @@ const JOOBLE_API_URL = `https://jooble.org/api/${JOOBLE_API_KEY}`;
 
 // ─── Category → keyword mapping for Jooble searches ─────────────────────────
 const CATEGORY_KEYWORDS = {
-  all: 'developer software',
+  all: 'Developer Designer "Product Manager"',
   engineering: 'software engineer developer full stack frontend backend',
   design: 'designer UX UI product design graphic',
   product: 'product manager product owner PM',

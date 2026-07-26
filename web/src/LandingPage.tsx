@@ -27,26 +27,26 @@ function PhoneMockup({ isMobile }: PhoneMockupProps) {
     {
       title: 'Senior Product Designer',
       company: 'Studio Bloom',
-      location: 'San Francisco',
+      location: 'Remote',
       salary: '$150k - $190k',
-      skills: ['Figma', 'UX Research'],
+      skills: ['Figma', 'UI/UX', 'Design Systems'],
       image: 'https://placehold.co/600x800/1e293b/ffffff?text=Studio+Bloom',
     },
     {
-      title: 'Lead Frontend Engineer',
+      title: 'Lead Frontend Developer',
       company: 'Vertex AI',
       location: 'Remote',
       salary: '$180k - $220k',
-      skills: ['React', 'TypeScript'],
+      skills: ['React', 'TypeScript', 'Tailwind'],
       image: 'https://placehold.co/600x800/0f172a/ffffff?text=Vertex+AI',
     },
     {
-      title: 'Growth Marketer',
-      company: 'Orbit',
-      location: 'New York',
-      salary: '$110k - $140k',
-      skills: ['SEO', 'Acquisition'],
-      image: 'https://placehold.co/600x800/334155/ffffff?text=Orbit',
+      title: 'Principal Product Manager',
+      company: 'Orbit Tech',
+      location: 'Remote',
+      salary: '$170k - $210k',
+      skills: ['Product Strategy', 'Roadmaps', 'Agile'],
+      image: 'https://placehold.co/600x800/334155/ffffff?text=Orbit+Tech',
     },
   ];
 
@@ -184,21 +184,22 @@ export default function LandingPage({ onGetStarted, theme, onToggleTheme }: Land
         <div className={`${contentMaxWidthClass} mx-auto px-4 sm:px-6 lg:px-8 relative`}>
           <div className={effectiveMobile ? 'block' : 'lg:grid lg:grid-cols-12 lg:gap-16 items-center'}>
             <div className={effectiveMobile ? 'text-center mb-16 z-10 relative' : 'lg:col-span-6 text-center lg:text-left mb-16 lg:mb-0 z-10 relative'}>
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-sm font-semibold mb-6 border cm-border" style={{ backgroundColor: theme === 'dark' ? 'rgba(6,182,212,0.12)' : 'rgba(6,182,212,0.12)', color: '#06B6D4' }}>
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold mb-6 border cm-border" style={{ backgroundColor: theme === 'dark' ? 'rgba(6,182,212,0.12)' : 'rgba(6,182,212,0.12)', color: '#06B6D4' }}>
                 <span className="relative flex h-2 w-2">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" />
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600" />
                 </span>
-                Beta Waitlist Now Open
+                Curated for Remote Developers, Designers & Product Managers
               </div>
 
               <h1 className="text-5xl sm:text-6xl lg:text-7xl font-black tracking-tight mb-6 leading-[1.1]">
-                Finding a job should not be a
-                <span className="text-transparent bg-clip-text" style={{ backgroundImage: 'linear-gradient(90deg,#06B6D4,#A855F7)' }}> full-time job.</span>
+                The fastest way for remote
+                <span className="text-transparent bg-clip-text" style={{ backgroundImage: 'linear-gradient(90deg,#06B6D4,#A855F7)' }}> Developers, Designers, & Product Managers </span>
+                to find their next role.
               </h1>
 
               <p className="text-lg sm:text-xl cm-muted mb-8 max-w-2xl mx-auto lg:mx-0 leading-relaxed">
-                Swipe right on curated roles, build your profile once, and move from discovery to application in minutes.
+                Swipe right on curated remote tech, UI/UX, and product positions from Remotive, Jobicy, and Jooble. Match scoring ranks your card deck by hyper-relevance.
               </p>
 
               <div className={`flex gap-4 max-w-md mx-auto ${effectiveMobile ? 'flex-col justify-center' : 'flex-col sm:flex-row justify-center lg:justify-start lg:mx-0'}`}>
@@ -222,24 +223,24 @@ export default function LandingPage({ onGetStarted, theme, onToggleTheme }: Land
       <section id="features" className="py-24 cm-card border-t cm-border">
         <div className={`${contentMaxWidthClass} mx-auto px-4 sm:px-6 lg:px-8`}>
           <div className="text-center max-w-3xl mx-auto mb-16">
-            <h2 className="text-3xl font-black mb-4">How CareerMatch Works</h2>
-            <p className="text-lg cm-muted">A swipe-first funnel from role discovery to application.</p>
+            <h2 className="text-3xl font-black mb-4">How CareerMatch Works for Tech Talent</h2>
+            <p className="text-lg cm-muted">A swipe-first funnel designed for Developers, Designers, and Product Managers.</p>
           </div>
           <div className={effectiveMobile ? 'grid grid-cols-1 gap-12' : 'grid md:grid-cols-3 gap-12'}>
             <div className="text-center">
               <div className="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center mb-6 border font-black text-xl" style={{ backgroundColor: 'rgba(6,182,212,0.12)', borderColor: 'rgba(6,182,212,0.32)', color: '#06B6D4' }}>1</div>
-              <h3 className="text-xl font-bold mb-3">Set Preferences</h3>
-              <p className="cm-muted">Upload CV and define role, salary, location, and stack preferences.</p>
+              <h3 className="text-xl font-bold mb-3">Curated Preferences</h3>
+              <p className="cm-muted">Target Developer, Designer, or Product Manager roles with custom tech stack & location filters.</p>
             </div>
             <div className="text-center">
               <div className="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center mb-6 border font-black text-xl" style={{ backgroundColor: 'rgba(168,85,247,0.12)', borderColor: 'rgba(168,85,247,0.3)', color: '#A855F7' }}>2</div>
-              <h3 className="text-xl font-bold mb-3">Swipe Matches</h3>
-              <p className="cm-muted">Swipe left to pass, right to save. Recommendations adapt in real time.</p>
+              <h3 className="text-xl font-bold mb-3">Dynamic Match Scoring</h3>
+              <p className="cm-muted">Swipe left to pass, right to save. Recommendations re-rank your deck in real time by TF-IDF relevance.</p>
             </div>
             <div className="text-center">
               <div className="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center mb-6 border font-black text-xl" style={{ backgroundColor: 'rgba(6,182,212,0.12)', borderColor: 'rgba(6,182,212,0.32)', color: '#06B6D4' }}>3</div>
-              <h3 className="text-xl font-bold mb-3">Apply Faster</h3>
-              <p className="cm-muted">Review saved roles in dashboard and apply to target jobs in one tap.</p>
+              <h3 className="text-xl font-bold mb-3">Direct ATS Apply</h3>
+              <p className="cm-muted">Review saved roles in dashboard and jump straight to official Greenhouse & Lever apply pages.</p>
             </div>
           </div>
         </div>
