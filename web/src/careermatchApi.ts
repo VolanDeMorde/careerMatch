@@ -13,6 +13,7 @@ export type Job = {
   source?: string;
   type?: string;
   updated?: string;
+  geoLock?: string | null;
 };
 
 type JobsResponse = {

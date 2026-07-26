@@ -27,6 +27,7 @@ type Job = {
   applyUrl?: string;
   source?: string;
   type?: string;
+  geoLock?: string | null;
 };
 
 type SavedJobStatus = 'saved' | 'reviewed' | 'applied' | 'archived';
@@ -624,7 +625,7 @@ const JobCard = ({ job, index, onSwipe, onOpenDetail, cardHeight, isMobile }: Jo
           {job.title}
         </h2>
 
-        <div className="flex items-center text-sm font-semibold text-slate-300 gap-2">
+        <div className="flex items-center text-sm font-semibold text-slate-300 gap-2 flex-wrap">
           <span className="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center text-xs font-bold flex-shrink-0">
             {companyInitials}
           </span>
@@ -633,6 +634,13 @@ const JobCard = ({ job, index, onSwipe, onOpenDetail, cardHeight, isMobile }: Jo
           <MapPin size={15} className="text-cyan-400 flex-shrink-0" />
           <span className="truncate text-slate-300">{job.location}</span>
         </div>
+
+        {job.geoLock && (
+          <div className="mt-1 flex items-center gap-1.5 px-3 py-1 bg-amber-950/90 border border-amber-500/60 rounded-xl text-xs font-bold text-amber-300 shadow-md">
+            <MapPin size={14} className="text-amber-400 flex-shrink-0 animate-pulse" />
+            <span>📍 {job.geoLock}</span>
+          </div>
+        )}
 
         {job.bio && (
           <p
@@ -718,6 +726,18 @@ const JobDetailModal = ({ job, onClose, onApply }: { job: Job; onClose: () => vo
             </span>
           )}
         </div>
+
+        {job.geoLock && (
+          <div className="mb-4 p-3.5 bg-amber-950/90 border border-amber-500/60 rounded-2xl flex items-start gap-2.5 text-amber-200 text-xs font-semibold shadow-lg">
+            <MapPin size={16} className="text-amber-400 flex-shrink-0 mt-0.5 animate-pulse" />
+            <div>
+              <p className="font-bold text-amber-300">📍 Local Presence Requirement ({job.geoLock})</p>
+              <p className="mt-0.5 text-amber-200/90 leading-relaxed">
+                This job posting specifies a local presence requirement. Jooble or the hiring company may grey out the application button if accessed outside {job.geoLock}.
+              </p>
+            </div>
+          </div>
+        )}
 
         <div className="border-t cm-border pt-4 space-y-5">
           <div>

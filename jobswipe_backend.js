@@ -573,6 +573,40 @@ function isLocationMatch(jobLocation, targetLocation) {
 }
 
 /**
+ * Detects if a job has a specific country / local presence requirement (e.g. USA Only, Brazil Only, UK Only).
+ */
+function extractGeoLockInfo(locationStr = '', descriptionStr = '') {
+  const loc = (locationStr || '').trim();
+  const desc = (descriptionStr || '').toLowerCase();
+
+  const isWorldwide = loc.toLowerCase().includes('worldwide') || loc.toLowerCase().includes('global') || loc.toLowerCase().includes('anywhere');
+  if (isWorldwide) {
+    return { isGeoLocked: false, label: null };
+  }
+
+  // Detect explicit country or region in location string
+  if (loc && loc.toLowerCase() !== 'remote' && loc.toLowerCase() !== 'location not specified') {
+    return {
+      isGeoLocked: true,
+      label: `Requires local presence in ${loc}`,
+    };
+  }
+
+  // Detect explicit country mentions in description text
+  if (desc.includes('us only') || desc.includes('usa only') || desc.includes('must be located in the us') || desc.includes('us work authorization')) {
+    return { isGeoLocked: true, label: 'Requires local presence in USA' };
+  }
+  if (desc.includes('uk only') || desc.includes('must be located in the uk')) {
+    return { isGeoLocked: true, label: 'Requires local presence in UK' };
+  }
+  if (desc.includes('brazil only') || desc.includes('must be located in brazil')) {
+    return { isGeoLocked: true, label: 'Requires local presence in Brazil' };
+  }
+
+  return { isGeoLocked: false, label: null };
+}
+
+/**
  * Transform a raw Jooble job object into the shape our React frontend expects.
  */
 function formatJoobleJob(rawJob, index) {
@@ -582,6 +616,7 @@ function formatJoobleJob(rawJob, index) {
   const skills = extractSkills(title, stripHtml(rawDesc));
   const salary = rawJob.salary || 'Compensation listed on site';
   const richDetails = buildRichJobDetails(title, company, rawDesc, skills, salary);
+  const geoInfo = extractGeoLockInfo(rawJob.location || '', richDetails.description);
 
   const link = rawJob.link || 'https://jooble.org';
 
@@ -591,6 +626,7 @@ function formatJoobleJob(rawJob, index) {
     company,
     companyUrl: 'https://jooble.org',
     location: rawJob.location || 'Remote',
+    geoLock: geoInfo.isGeoLocked ? geoInfo.label : null,
     salary,
     bio: richDetails.description.slice(0, 250) + (richDetails.description.length > 250 ? '...' : ''),
     description: richDetails.description,
@@ -633,12 +669,15 @@ async function fetchFromJobicy() {
 
       const directApplyUrl = raw.url || raw.jobGeo || 'https://jobicy.com';
 
+      const geoInfo = extractGeoLockInfo(raw.jobGeo || '', richDetails.description);
+
       return {
         id: `jobicy_${raw.id || idx}`,
         title,
         company,
         companyUrl: raw.companyWebsite || `https://jobicy.com`,
         location: raw.jobGeo || 'Remote',
+        geoLock: geoInfo.isGeoLocked ? geoInfo.label : null,
         salary,
         bio: richDetails.description.slice(0, 250) + (richDetails.description.length > 250 ? '...' : ''),
         description: richDetails.description,
@@ -682,6 +721,7 @@ async function fetchFromRemotive() {
       const skills = extractSkills(title, stripHtml(rawDesc));
       const salary = raw.salary || 'Competitive Market Rate';
       const richDetails = buildRichJobDetails(title, company, rawDesc, skills, salary);
+      const geoInfo = extractGeoLockInfo(raw.candidate_required_location || '', richDetails.description);
 
       const directApplyUrl = raw.url || raw.job_application_url;
 
@@ -691,6 +731,7 @@ async function fetchFromRemotive() {
         company,
         companyUrl: 'https://remotive.com',
         location: raw.candidate_required_location || 'Remote',
+        geoLock: geoInfo.isGeoLocked ? geoInfo.label : null,
         salary,
         bio: richDetails.description.slice(0, 250) + (richDetails.description.length > 250 ? '...' : ''),
         description: richDetails.description,
@@ -734,6 +775,7 @@ async function fetchFromArbeitnow() {
       const skills = extractSkills(title, stripHtml(rawDesc));
       const salary = 'Market Salary';
       const richDetails = buildRichJobDetails(title, company, rawDesc, skills, salary);
+      const geoInfo = extractGeoLockInfo(raw.location || '', richDetails.description);
 
       const directApplyUrl = raw.url;
 
@@ -743,6 +785,7 @@ async function fetchFromArbeitnow() {
         company,
         companyUrl: 'https://www.arbeitnow.com',
         location: raw.location || 'Remote',
+        geoLock: geoInfo.isGeoLocked ? geoInfo.label : null,
         salary,
         bio: richDetails.description.slice(0, 250) + (richDetails.description.length > 250 ? '...' : ''),
         description: richDetails.description,
