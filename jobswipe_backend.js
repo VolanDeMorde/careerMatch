@@ -413,6 +413,42 @@ function calculateDynamicMatchScore(userId, job, searchKeywords = '', searchLoca
   return Math.max(70, Math.min(Math.round(score), 98));
 }
 
+/**
+ * Strict Experience Level Filter
+ */
+function isExperienceLevelMatch(jobTitle = '', jobDesc = '', targetExpLevel = 'all') {
+  const exp = String(targetExpLevel).toLowerCase();
+  if (!exp || exp === 'all') return true;
+
+  const title = String(jobTitle).toLowerCase();
+  const desc = String(jobDesc).toLowerCase();
+
+  const isSeniorTitle = ['senior', 'sr.', 'lead', 'principal', 'staff', 'head', 'director', 'vp', 'architect'].some((word) => title.includes(word));
+  const isJuniorTitle = ['junior', 'jr.', 'entry', 'associate', 'intern', 'trainee', 'graduate'].some((word) => title.includes(word));
+
+  if (exp === 'entry' || exp === 'junior') {
+    // 1. Strictly exclude senior/lead/principal/staff/head/director/architect titles
+    if (isSeniorTitle) return false;
+
+    // 2. If title explicitly says junior/entry/associate/intern, match 100%
+    if (isJuniorTitle) return true;
+
+    // 3. For mid-level titles without senior keywords, exclude if description demands 5+ years experience
+    if (desc.includes('5+ years') || desc.includes('7+ years') || desc.includes('10+ years') || desc.includes('senior level')) {
+      return false;
+    }
+    return true;
+  }
+
+  if (exp === 'senior' || exp === 'lead') {
+    // Exclude explicit junior/intern titles
+    if (isJuniorTitle) return false;
+    return true;
+  }
+
+  return true;
+}
+
 // ─── Broken Companies Blacklist Filter ──────────────────────────────────────
 const BROKEN_COMPANIES_BLACKLIST = [
   'servicenow',
@@ -796,8 +832,9 @@ app.get('/api/jobs', async (req, res) => {
   const searchExpLevel = experienceLevel ? String(experienceLevel).toLowerCase() : 'all';
 
   // Expand search keywords if candidate requests Junior or Entry level positions
+  let joobleQuery = searchKeywords;
   if (searchExpLevel === 'junior' || searchExpLevel === 'entry') {
-    searchKeywords = `Junior "Entry Level" Associate ${searchKeywords}`;
+    joobleQuery = keywords ? `Junior ${String(keywords)}` : 'Junior Developer';
   }
 
   const requestedPage = Number.parseInt(page, 10);
@@ -813,7 +850,7 @@ app.get('/api/jobs', async (req, res) => {
   try {
     const [remotiveJobs, joobleResult, jobicyJobs, arbeitJobs] = await Promise.all([
       fetchFromRemotive(),
-      fetchFromJooble(searchKeywords, searchLocation, pageNum).catch(() => ({ jobs: [], totalCount: 0 })),
+      fetchFromJooble(joobleQuery, searchLocation, pageNum).catch(() => ({ jobs: [], totalCount: 0 })),
       fetchFromJobicy(),
       fetchFromArbeitnow(),
     ]);
@@ -824,7 +861,7 @@ app.get('/api/jobs', async (req, res) => {
     archiveJobs(combinedFresh);
 
     const unswipedJobs = combinedFresh
-      .filter((job) => !userHistory[job.id] && isLocationMatch(job.location, searchLocation))
+      .filter((job) => !userHistory[job.id] && isLocationMatch(job.location, searchLocation) && isExperienceLevelMatch(job.title, job.description, searchExpLevel))
       .map((job) => {
         const score = calculateDynamicMatchScore(userId, job, searchKeywords, searchLocation, searchExpLevel);
         return { ...job, matchScore: score };

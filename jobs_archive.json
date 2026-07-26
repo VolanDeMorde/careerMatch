@@ -15194,5 +15194,81 @@
     "type": "Full-time",
     "updated": "2026-04-30T00:00:00.0000000",
     "archivedAt": "2026-07-26T06:23:38.967Z"
+  },
+  {
+    "id": "6709577790682560000",
+    "title": "AI Data Engineer",
+    "company": "Inherent Technologies",
+    "companyUrl": "https://jooble.org",
+    "location": "Tennessee",
+    "salary": "Compensation listed on site",
+    "bio": "...Position: AI Data Engineer  \n  Location: Tennessee***REMOTE*** \n  Duration: 1 Year...  ...data platforms that enable advanced analytics, Machine Learning (ML), and Generative AI solutions....  ...controls.  \n  Collaborate with Data Scientists, AI ...",
+    "description": "...Position: AI Data Engineer  \n  Location: Tennessee***REMOTE*** \n  Duration: 1 Year...  ...data platforms that enable advanced analytics, Machine Learning (ML), and Generative AI solutions....  ...controls.  \n  Collaborate with Data Scientists, AI Engineers, Business Analysts, and...",
+    "responsibilities": [],
+    "qualifications": [],
+    "benefits": [],
+    "skills": [
+      "Machine Learning",
+      "AI",
+      "Analytics"
+    ],
+    "link": "https://jooble.org/desc/6709577790682560682",
+    "applyUrl": "https://jooble.org/desc/6709577790682560682",
+    "joobleLink": "https://jooble.org/desc/6709577790682560682",
+    "source": "ceipal.com",
+    "type": "Full Time",
+    "updated": "2026-07-17T00:00:00.0000000",
+    "archivedAt": "2026-07-26T06:47:46.329Z"
+  },
+  {
+    "id": "2549986995185611000",
+    "title": "Junior Data Engineer",
+    "company": "Mod Op",
+    "companyUrl": "https://jooble.org",
+    "location": "Dallas, TX",
+    "salary": "Compensation listed on site",
+    "bio": "...Data Engineer Job Description:  \n Mod Op is a full-service...  ..., and supporting analytics initiatives. You will...  ...Models using GCP Vertex ai and utilizing Python and...  ...Pandas, NumPy, Scikit-learn, etc.) for data analysis...  ...tools....",
+    "description": "...Data Engineer Job Description:  \n Mod Op is a full-service...  ..., and supporting analytics initiatives. You will...  ...Models using GCP Vertex ai and utilizing Python and...  ...Pandas, NumPy, Scikit-learn, etc.) for data analysis...  ...tools.  \n\n~ Machine Learning Knowledge: working...",
+    "responsibilities": [],
+    "qualifications": [],
+    "benefits": [],
+    "skills": [
+      "Python",
+      "GCP",
+      "Machine Learning",
+      "AI",
+      "Analytics",
+      "Pandas"
+    ],
+    "link": "https://jooble.org/jdp/2549986995185610947",
+    "applyUrl": "https://jooble.org/jdp/2549986995185610947",
+    "joobleLink": "https://jooble.org/jdp/2549986995185610947",
+    "source": "swooped.co",
+    "type": "Full Time",
+    "updated": "2025-09-30T00:00:00.0000000",
+    "archivedAt": "2026-07-26T06:47:46.329Z"
+  },
+  {
+    "id": "-6315439755020699000",
+    "title": "AI/ML Data Engineer - Landmark",
+    "company": "Halliburton",
+    "companyUrl": "https://jooble.org",
+    "location": "Houston, TX",
+    "salary": "Compensation listed on site",
+    "bio": "...industry. \n Job Duties   \n \n Own production AI/ML systems including monitoring,...  ...scalable, cloud-native AI platforms   \n Ensure data governance, security, and responsible AI...  ...Data Modeling   \n ETL / Data Pipeline engineering   \n AI/ML ...",
+    "description": "...industry. \n Job Duties   \n \n Own production AI/ML systems including monitoring,...  ...scalable, cloud-native AI platforms   \n Ensure data governance, security, and responsible AI...  ...Data Modeling   \n ETL / Data Pipeline engineering   \n AI/ML tools and frameworks...",
+    "responsibilities": [],
+    "qualifications": [],
+    "benefits": [],
+    "skills": [
+      "AI"
+    ],
+    "link": "https://jooble.org/jdp/-6315439755020698240",
+    "applyUrl": "https://jooble.org/jdp/-6315439755020698240",
+    "joobleLink": "https://jooble.org/jdp/-6315439755020698240",
+    "source": "energyjobsearch.com",
+    "type": "Full-time",
+    "updated": "2026-07-05T00:00:00.0000000",
+    "archivedAt": "2026-07-26T07:02:56.992Z"
   }
 ]
