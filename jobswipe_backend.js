@@ -354,14 +354,32 @@ const providerTelemetry = {
 };
 
 /**
- * Dynamic TF-IDF Match Scorer: Weights candidate skills against job requirements & user swipe history.
+ * Dynamic TF-IDF Match Scorer: Weights candidate skills, experience tier, & swipe history.
  */
-function calculateDynamicMatchScore(userId, job, searchKeywords = '', searchLocation = '') {
+function calculateDynamicMatchScore(userId, job, searchKeywords = '', searchLocation = '', targetExpLevel = 'all') {
   let score = 70; // Baseline match score
 
   const jobTitle = (job.title || '').toLowerCase();
   const jobDesc = (job.description || '').toLowerCase();
   const jobSkills = (job.skills || []).map((s) => s.toLowerCase());
+
+  // Experience Level Alignment (+10 pts for matching experience tier)
+  const exp = String(targetExpLevel).toLowerCase();
+  if (exp === 'entry' || exp === 'junior') {
+    if (jobTitle.includes('junior') || jobTitle.includes('entry') || jobTitle.includes('associate') || jobTitle.includes('intern') || jobTitle.includes('trainee') || jobDesc.includes('junior') || jobDesc.includes('entry level')) {
+      score += 10;
+    } else if (jobTitle.includes('senior') || jobTitle.includes('lead') || jobTitle.includes('principal') || jobTitle.includes('staff')) {
+      score -= 8; // Deprioritize senior roles if candidate explicitly requested Junior/Entry
+    }
+  } else if (exp === 'mid') {
+    if (!jobTitle.includes('senior') && !jobTitle.includes('lead') && !jobTitle.includes('principal') && !jobTitle.includes('junior') && !jobTitle.includes('intern')) {
+      score += 8;
+    }
+  } else if (exp === 'senior' || exp === 'lead') {
+    if (jobTitle.includes('senior') || jobTitle.includes('lead') || jobTitle.includes('principal') || jobTitle.includes('staff') || jobTitle.includes('head') || jobTitle.includes('architect')) {
+      score += 10;
+    }
+  }
 
   // Location Alignment (up to +12 pts)
   if (searchLocation) {
@@ -764,7 +782,7 @@ async function fetchFromJooble(keywords = '', location = '', page = 1) {
  * Always queries live APIs (Remotive, Jooble, Jobicy, Arbeitnow) to return active positions.
  */
 app.get('/api/jobs', async (req, res) => {
-  const { userId, keywords, location, category, page, limit } = req.query;
+  const { userId, keywords, location, category, experienceLevel, page, limit } = req.query;
 
   if (!userId) {
     return res.status(400).json({ error: 'userId query parameter is required.' });
@@ -773,8 +791,14 @@ app.get('/api/jobs', async (req, res) => {
   const effectiveCategory = category ? String(category).toLowerCase() : 'all';
   const categoryKeyword = CATEGORY_KEYWORDS[effectiveCategory] ?? CATEGORY_KEYWORDS.all;
   const rawKeywords = keywords ? String(keywords) : categoryKeyword;
-  const searchKeywords = rawKeywords.trim() || 'developer software';
+  let searchKeywords = rawKeywords.trim() || 'Developer Designer "Product Manager"';
   const searchLocation = location ? String(location) : '';
+  const searchExpLevel = experienceLevel ? String(experienceLevel).toLowerCase() : 'all';
+
+  // Expand search keywords if candidate requests Junior or Entry level positions
+  if (searchExpLevel === 'junior' || searchExpLevel === 'entry') {
+    searchKeywords = `Junior "Entry Level" Associate ${searchKeywords}`;
+  }
 
   const requestedPage = Number.parseInt(page, 10);
   const requestedLimit = Number.parseInt(limit, 10);
@@ -802,7 +826,7 @@ app.get('/api/jobs', async (req, res) => {
     const unswipedJobs = combinedFresh
       .filter((job) => !userHistory[job.id] && isLocationMatch(job.location, searchLocation))
       .map((job) => {
-        const score = calculateDynamicMatchScore(userId, job, searchKeywords, searchLocation);
+        const score = calculateDynamicMatchScore(userId, job, searchKeywords, searchLocation, searchExpLevel);
         return { ...job, matchScore: score };
       })
       .sort((a, b) => (b.matchScore || 0) - (a.matchScore || 0));

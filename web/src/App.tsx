@@ -1305,7 +1305,7 @@ const SwipeApp = ({ session, profile, onEditProfile, onLogout, isMobile, viewpor
     try {
       const targetLocation = locationFilter.trim() || profile.preferredLocations?.[0] || (profile.remotePreference === 'remote' ? 'Remote' : '');
       const customSearchTerm = category === 'custom' ? (customKeyword.trim() || undefined) : undefined;
-      const jobs = await fetchJobs(session.userId, category, 1, 30, customSearchTerm, targetLocation);
+      const jobs = await fetchJobs(session.userId, category, 1, 30, customSearchTerm, targetLocation, profile.experienceLevel);
       const ranked = rankJobsForProfile(jobs, profile, getUserSwipeHistory(session.userId));
       setCards(ranked);
     } catch (error) {
@@ -1319,7 +1319,7 @@ const SwipeApp = ({ session, profile, onEditProfile, onLogout, isMobile, viewpor
 
   useEffect(() => {
     loadJobs();
-  }, [session.userId, category, locationFilter, customKeyword]);
+  }, [session.userId, category, locationFilter, customKeyword, profile.experienceLevel]);
 
   const handleSwipe = async (direction: SwipeDirection, job: Job) => {
     setLastSwipedCard({ job, direction });

@@ -42,6 +42,7 @@ export const fetchJobs = async (
   limit = 20,
   keywords?: string,
   location?: string,
+  experienceLevel?: string,
 ): Promise<Job[]> => {
   const params = new URLSearchParams({
     userId,
@@ -52,6 +53,7 @@ export const fetchJobs = async (
 
   if (keywords) params.set('keywords', keywords);
   if (location) params.set('location', location);
+  if (experienceLevel) params.set('experienceLevel', experienceLevel);
 
   const response = await fetch(`${API_BASE_URL}/api/jobs?${params.toString()}`);
 
