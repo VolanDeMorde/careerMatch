@@ -1,24 +1,27 @@
 # CareerMatch 🚀
 
-> **A modern "Swipe-to-Match" career exploration platform bridging job seekers and opportunities with intelligent matchmaking.**
+> **A modern "Swipe-to-Match" career exploration platform with intelligent job matchmaking across Web and Mobile.**
 
-CareerMatch delivers an intuitive, fast, and engaging job search experience inspired by modern swipe interactions. Featuring intelligent keyword matching, experience-level filtering, geo-lock requirement detection, CV upload parsing, and cross-platform clients (Web & Mobile).
+CareerMatch delivers an intuitive, fast, and engaging job search experience inspired by modern swipe interactions. It aggregates live job feeds from multiple providers, scores them against your profile with a dynamic matching engine, and lets you swipe through opportunities on both Web and Mobile.
 
 ---
 
 ## ✨ Features
 
-- 🃏 **Interactive Swipe & Match Interface**: Fast swipe gestures (Left: Skip, Right: Save & Apply) with detailed modal drawers and keyboard shortcuts.
-- 🎯 **Intelligent Match Scoring Engine**:
-  - Dynamic TF-IDF keyword relevance scoring between candidate profile/skills and job requirements.
-  - Strict experience-level exclusions (Junior, Entry, Mid, Senior, Lead).
-  - **Geo-Lock Detection**: Automatically detects and flags strict local residency requirements and timezone locks.
-- 📄 **CV / Resume Parser**: Seamless upload support for PDF and DOCX formats with automatic skill extraction and profile hydration.
-- 💼 **Saved Jobs Dashboard**: Track application statuses (`Saved`, `Reviewed`, `Applied`, `Archived`) with direct links to official employer postings.
-- 🌐 **Web Application**: Built with React 19, Vite, Tailwind CSS, Framer Motion, Lucide Icons, and responsive Dark/Light themes.
-- 📱 **Mobile Application**: Built with React Native & Expo with smooth native gesture interactions and local offline storage support.
-- 🔌 **Unified Express Backend**: Aggregates job feeds (Jooble API + fallback jobs archive), telemetry tracking, and REST endpoints for cross-platform clients.
-- 🔥 **Optional Firebase Integration**: Support for Firebase Auth, Firestore, and Cloud Storage.
+- 🃏 **Interactive Swipe Interface**: Swipe Left to skip, Right to save — with a detailed job modal, quick-apply button, and keyboard shortcuts on Web.
+- 🎯 **Dynamic Match Scoring Engine**:
+  - Skill-weighted TF-IDF relevance scoring that learns from your swipe history.
+  - Strict experience-level filtering (Junior/Entry, Mid, Senior, Lead) with automatic keyword expansion for junior searches.
+  - Location-aware smart matching (Remote, city, or country-level).
+- 🌍 **Geo-Lock Detection**: Automatically detects and flags jobs that require strict local presence (e.g., "USA Only", "UK Only") so you don't waste time applying.
+- 📄 **CV / Resume Parser**: Upload PDF or DOCX resumes; the backend extracts skills, role titles, and a suggested headline to auto-populate your profile.
+- 💼 **Saved Jobs Dashboard**: Track statuses (`Saved` → `Reviewed` → `Applied` → `Archived`) with direct links to official employer ATS postings.
+- 📊 **Provider Telemetry & Analytics**: Real-time swipe conversion metrics per job source (`GET /api/analytics`) and top engaged skills across all users.
+- 🔥 **Pro Auto-Apply Queue**: Backend scaffolding for a guided auto-apply workflow with audit trail (`/api/pro/queue`, `/api/pro/audit`).
+- 🌐 **Web Application**: Built with React 19, Vite 8, Tailwind CSS v4, Framer Motion, and Lucide Icons. Includes responsive Dark/Light themes, a marketing landing page, and full profile/onboarding flow.
+- 📱 **Mobile Application**: Built with React Native & Expo. Tab-based navigation (Swipe, Saved Jobs, Profile), native gesture support, and local AsyncStorage persistence.
+- 🔌 **Unified Express Backend**: Aggregates live job feeds from **Remotive**, **Jobicy**, **Arbeitnow**, and **Jooble** APIs with automatic 30-day disk archiving and fallback.
+- 🔥 **Optional Firebase Integration**: Firebase Auth, Firestore, and Cloud Storage (web client uses Firebase; backend uses Firebase Admin SDK — both are entirely optional with safe fallbacks).
 
 ---
 
@@ -26,28 +29,59 @@ CareerMatch delivers an intuitive, fast, and engaging job search experience insp
 
 ```
 CareerMatch/
-├── jobswipe_backend.js      # Express API server (port 3000) & scoring engine
-├── jobs_archive.json        # Curated catalog of jobs for offline & fallback modes
+├── jobswipe_backend.js      # Express API server (port 3000) — scoring engine, job aggregation, CV parser
+├── jobs_archive.json        # Auto-managed 30-day rolling disk archive of fetched jobs (fallback source)
 ├── package.json             # Root monorepo workspace & script runner
-├── tests/                   # Backend API and integrity test suite
-│   └── backend.test.js
+├── tests/
+│   └── backend.test.js      # Backend health & CSV catalog integrity test suite
 │
-├── web/                     # React 19 + Vite Web Application
+├── web/                     # React 19 + Vite 8 Web Application
 │   ├── src/
-│   │   ├── App.tsx          # Main interactive dashboard & swipe card interface
-│   │   ├── LandingPage.tsx  # Marketing and onboarding landing page
-│   │   ├── careermatchApi.ts# Typed API client
-│   │   └── firebaseConfig.ts# Web Firebase initialization
+│   │   ├── App.tsx          # Main swipe dashboard: auth, profile, saved jobs, analytics panel
+│   │   ├── LandingPage.tsx  # Marketing landing page with animated phone mockup
+│   │   ├── careermatchApi.ts# Typed API client (fetchJobs, recordSwipe, parseCvFile, fetchAnalytics)
+│   │   ├── firebaseConfig.ts# Web Firebase initialization (Auth, Firestore, Storage)
+│   │   ├── useTheme.ts      # Dark/Light theme hook (persisted in localStorage)
+│   │   └── useDeviceInfo.ts # Responsive device detection hook
 │   └── vite.config.ts
 │
 └── mobile/                  # React Native / Expo Mobile Application
-    ├── App.tsx              # Root mobile application with TabNavigator
+    ├── App.tsx              # Root app with Auth → Onboarding → TabNavigator flow
     ├── src/
-    │   ├── screens/         # SwipeScreen, SavedJobsScreen, ProfileScreen, AuthScreen
-    │   ├── components/      # JobCard, ActionButtons
-    │   └── storage/         # AsyncStorage persistence layer
+    │   ├── screens/
+    │   │   ├── SwipeScreen.tsx        # Card swipe UI with filters and detail modal
+    │   │   ├── SavedJobsScreen.tsx    # Saved jobs dashboard with rich detail modal
+    │   │   ├── ProfileScreen.tsx      # Profile viewer
+    │   │   ├── OnboardingScreen.tsx   # Multi-step profile setup with CV upload
+    │   │   └── AuthScreen.tsx         # Local account registration & login
+    │   ├── components/
+    │   │   ├── JobCard.tsx            # Animated swipeable job card
+    │   │   └── ActionButtons.tsx      # Swipe action buttons
+    │   ├── api/careermatchApi.ts      # Mobile API client (fetchJobs, recordSwipe, parseCvFile)
+    │   ├── navigation/TabNavigator.tsx# Bottom tab navigator (Swipe | Saved Jobs | Profile)
+    │   ├── storage/storage.ts         # AsyncStorage persistence layer
+    │   ├── types/job.ts               # Shared TypeScript types (Job, UserProfile, SavedJobEntry, etc.)
+    │   ├── firebaseConfig.ts          # Mobile Firebase initialization
+    │   └── config.ts                  # API base URL config (auto-detects Android emulator vs iOS/web)
     └── app.json
 ```
+
+---
+
+## 🌐 API Endpoints
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/api/health` | Server liveness check |
+| `GET` | `/api/jobs` | Fetch ranked, unswiped jobs (multi-source live feed) |
+| `POST` | `/api/swipe` | Record a swipe; updates telemetry & skill weights |
+| `GET` | `/api/saved-jobs` | Retrieve right-swiped jobs for a user |
+| `POST` | `/api/parse-cv` | Upload & parse a PDF/DOCX resume |
+| `GET` | `/api/analytics` | Provider telemetry & top engaged skills |
+| `GET` | `/api/pro/queue` | View guided auto-apply task queue |
+| `POST` | `/api/pro/queue` | Queue a job for guided auto-apply |
+| `GET` | `/api/pro/audit` | View auto-apply audit trail |
+| `GET` | `/api/csv/validate` | Validate local CSV job catalog integrity |
 
 ---
 
@@ -56,20 +90,18 @@ CareerMatch/
 ### Prerequisites
 - **Node.js**: v18.0.0 or later
 - **npm**: v9.0.0 or later
-- *(For Mobile development)*: **Expo Go** app on your iOS/Android device or emulator
+- *(For Mobile)*: **Expo Go** app on your iOS/Android device, or an Android/iOS emulator
 
 ---
 
 ### 1. Installation
-
-Clone the repository and install dependencies for the root, web, and mobile workspaces:
 
 ```bash
 # Clone the repository
 git clone https://github.com/VolanDeMorde/careerMatch.git
 cd careerMatch
 
-# Install root dependencies
+# Install root/backend dependencies
 npm install
 
 # Install web client dependencies
@@ -83,63 +115,55 @@ npm --prefix mobile install
 
 ### 2. Environment Configuration
 
-Copy the example environment files and configure your keys (all optional with built-in fallbacks):
+Copy the example environment files (all keys are optional with built-in fallbacks):
 
 ```bash
-# Root / Backend environment
-cp .env.example .env
-
-# Web client environment
-cp web/.env.example web/.env
-
-# Mobile client environment
-cp mobile/.env.example mobile/.env
+cp .env.example .env                  # Backend
+cp web/.env.example web/.env          # Web client
+cp mobile/.env.example mobile/.env    # Mobile client
 ```
 
 #### Key Variables
-| Variable | Description |
-| :--- | :--- |
-| `PORT` | Backend server port (default: `3000`) |
-| `JOOBLE_API_KEY` | *(Optional)* Jooble Job Search API key |
-| `EXPO_PUBLIC_API_URL` | Mobile API URL (e.g. `http://10.0.2.2:3000` for Android emulator or LAN IP for physical devices) |
+
+| Variable | Where | Description |
+| :--- | :--- | :--- |
+| `PORT` | Root `.env` | Backend server port (default: `3000`) |
+| `JOOBLE_API_KEY` | Root `.env` | *(Optional)* Jooble Job Search API key |
+| `FIREBASE_PROJECT_ID` | Root `.env` | *(Optional)* Firebase Admin SDK project |
+| `VITE_FIREBASE_*` | `web/.env` | *(Optional)* Firebase Web SDK config |
+| `EXPO_PUBLIC_API_URL` | `mobile/.env` | Backend URL for mobile (e.g. `http://10.0.2.2:3000` for Android emulator, or your LAN IP for physical devices) |
+| `EXPO_PUBLIC_FIREBASE_*` | `mobile/.env` | *(Optional)* Firebase Mobile SDK config |
 
 ---
 
 ### 3. Running the Applications
 
-#### Run Backend + Web together (Recommended):
+#### Backend + Web together (Recommended):
 ```bash
 npm run dev
 ```
 - **Backend API**: `http://localhost:3000`
 - **Web App**: `http://localhost:5173`
 
-#### Run Individual Services:
+#### Individual services:
 ```bash
-# Backend only
-npm run dev:backend
-
-# Web frontend only
-npm run dev:web
-
-# Mobile (Expo development server)
-npm run dev:mobile
+npm run dev:backend      # Backend API only
+npm run dev:web          # Web frontend only
+npm run dev:mobile       # Mobile (starts Expo dev server — scan QR with Expo Go)
 ```
 
 ---
 
 ## 🧪 Testing & Verification
 
-Run automated test suites and typecheck validations:
-
 ```bash
-# Run backend contract & diagnostic tests
+# Run backend API & integrity tests (3 tests)
 npm test
 
-# Build & validate web application
+# Build & typecheck the web application for production
 npm run build:web
 
-# Typecheck mobile application
+# Typecheck the mobile application
 npx tsc --project mobile/tsconfig.json --noEmit
 ```
 
@@ -147,4 +171,4 @@ npx tsc --project mobile/tsconfig.json --noEmit
 
 ## 📄 License
 
-This project is licensed under the MIT License - see the LICENSE file for details.
+This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
