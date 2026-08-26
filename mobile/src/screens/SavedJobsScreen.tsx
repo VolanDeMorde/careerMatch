@@ -144,7 +144,7 @@ export const SavedJobsScreen = ({ session }: SavedJobsScreenProps) => {
                   {details.responsibilities.length > 0 && (
                     <View style={styles.section}>
                       <Text style={styles.sectionHeader}>Key Responsibilities</Text>
-                      {details.responsibilities.map((resp, i) => (
+                      {details.responsibilities.map((resp: string, i: number) => (
                         <Text key={i} style={styles.bulletItem}>✓ {resp}</Text>
                       ))}
                     </View>
@@ -153,7 +153,7 @@ export const SavedJobsScreen = ({ session }: SavedJobsScreenProps) => {
                   {details.qualifications.length > 0 && (
                     <View style={styles.section}>
                       <Text style={styles.sectionHeader}>Qualifications & Skills</Text>
-                      {details.qualifications.map((qual, i) => (
+                      {details.qualifications.map((qual: string, i: number) => (
                         <Text key={i} style={styles.bulletItem}>• {qual}</Text>
                       ))}
                     </View>
@@ -162,7 +162,7 @@ export const SavedJobsScreen = ({ session }: SavedJobsScreenProps) => {
                   {details.benefits.length > 0 && (
                     <View style={styles.section}>
                       <Text style={styles.sectionHeader}>Perks & Benefits</Text>
-                      {details.benefits.map((ben, i) => (
+                      {details.benefits.map((ben: string, i: number) => (
                         <Text key={i} style={styles.bulletItem}>✦ {ben}</Text>
                       ))}
                     </View>

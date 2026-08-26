@@ -14,6 +14,13 @@ export interface Job {
   imageUrl?: string;
   applyUrl?: string;
   type?: string;
+  description?: string;
+  responsibilities?: string[];
+  qualifications?: string[];
+  benefits?: string[];
+  geoLock?: string | null;
+  source?: string;
+  updated?: string;
 }
 
 export type ExperienceLevel = 'entry' | 'mid' | 'senior' | 'lead';
