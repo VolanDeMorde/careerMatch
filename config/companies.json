@@ -1,5 +1,5 @@
 {
-  "_readme": "Companies whose public job boards CareerMatch reads directly (no API key needed). Add a company by putting its board name in the right list: the part after the domain in its careers URL, e.g. job-boards.greenhouse.io/stripe -> greenhouse 'stripe', jobs.lever.co/spotify -> lever 'spotify', jobs.ashbyhq.com/linear -> ashby 'linear'. Run `npm run check-companies` to see which boards work. All boards below were verified working in Nov 2026. Lever and Ashby don't send a company name, so set how it's shown in displayNames.",
+  "_readme": "Companies whose public job boards CareerMatch reads directly (no API key needed). Add a company by putting its board name in the right list: the part after the domain in its careers URL, e.g. job-boards.greenhouse.io/stripe -> greenhouse 'stripe', jobs.lever.co/spotify -> lever 'spotify', jobs.ashbyhq.com/linear -> ashby 'linear'. Run `npm run check-companies` to see which boards work. All boards below were verified working in Nov\u2013Dec 2026 (boards do move; Cursor's disappeared in Dec 2026). Lever and Ashby don't send a company name, so set how it's shown in displayNames.",
   "greenhouse": [
     "affirm",
     "airbnb",
@@ -69,7 +69,6 @@
     "clerk",
     "clickup",
     "cohere",
-    "cursor",
     "elevenlabs",
     "harvey",
     "langchain",

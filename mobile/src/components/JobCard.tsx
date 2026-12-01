@@ -209,6 +209,18 @@ export const JobCard: React.FC<JobCardProps> = ({
             <Text style={styles.locationText}>{job.location}</Text>
           </View>
 
+          {job.insights && (
+            <View style={styles.insightRow}>
+              <Text style={[styles.insightChip, job.insights.remoteScope === 'global' && job.insights.workplace === 'remote' ? styles.chipGood : styles.chipPlain]}>
+                {job.insights.label}
+              </Text>
+              {job.insights.salary && <Text style={[styles.insightChip, styles.chipGood]}>💰 {job.insights.salary.text}</Text>}
+              {job.insights.visa === 'yes' && <Text style={[styles.insightChip, styles.chipVisa]}>✈️ Sponsors visa</Text>}
+              {job.insights.visa === 'no' && <Text style={[styles.insightChip, styles.chipPlain]}>No visa sponsorship</Text>}
+              {job.insights.nomadFriendly && <Text style={[styles.insightChip, styles.chipGood]}>🧳 Nomad-friendly</Text>}
+            </View>
+          )}
+
           <Text style={styles.bioText} numberOfLines={3}>
             "{job.bio}"
           </Text>
@@ -347,6 +359,23 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '500',
   },
+  insightRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 10,
+  },
+  insightChip: {
+    fontSize: 11,
+    fontWeight: '700',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    overflow: 'hidden',
+  },
+  chipGood: { backgroundColor: '#064E3B', color: '#A7F3D0' },
+  chipPlain: { backgroundColor: '#1E293B', color: '#E2E8F0' },
+  chipVisa: { backgroundColor: '#3B0764', color: '#DDD6FE' },
   bioText: {
     color: '#E2E8F0',
     fontSize: 13,

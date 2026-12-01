@@ -1,5 +1,51 @@
 export type SwipeDirection = 'right' | 'left';
 
+export type SalaryInfo = {
+  min: number;
+  max: number;
+  currency: string;
+  text: string;
+  usdMin: number | null;
+  usdMax: number | null;
+  approxUsd: boolean;
+};
+
+/** Where / visa / pay details the backend reads from each posting (see sources/jobInsights.js). */
+export type JobInsights = {
+  workplace: 'remote' | 'hybrid' | 'onsite' | 'unknown';
+  remoteScope: 'global' | 'region' | 'country' | 'unclear' | null;
+  remoteCountries: string[];
+  remoteRegions: string[];
+  countries: string[];
+  label: string;
+  visa: 'yes' | 'no' | 'unknown';
+  relocation: boolean;
+  salary: SalaryInfo | null;
+  perks: { key: string; label: string }[];
+  contract: boolean;
+  nomadFriendly: boolean;
+};
+
+export type WorkFilters = {
+  workModes: ('remote' | 'hybrid' | 'onsite')[];
+  remoteReach: 'eligible' | 'global' | 'any';
+  includeUnclear: boolean;
+  visa: 'any' | 'not_no' | 'yes';
+  nomadOnly: boolean;
+  useMinSalary: boolean;
+  hideNoSalary: boolean;
+};
+
+export const DEFAULT_WORK_FILTERS: WorkFilters = {
+  workModes: ['remote', 'hybrid', 'onsite'],
+  remoteReach: 'eligible',
+  includeUnclear: true,
+  visa: 'any',
+  nomadOnly: false,
+  useMinSalary: false,
+  hideNoSalary: false,
+};
+
 export type Job = {
   id: number | string;
   title: string;
@@ -14,6 +60,7 @@ export type Job = {
   type?: string;
   updated?: string;
   geoLock?: string | null;
+  insights?: JobInsights;
 };
 
 type JobsResponse = {
@@ -45,6 +92,7 @@ export const fetchJobs = async (
   location?: string,
   experienceLevel?: string,
   profile?: { skills?: string[]; roles?: string[]; searchByProfile?: boolean },
+  where?: { filters: WorkFilters; country?: string; onsiteLocation?: string; minSalaryUsd?: number },
 ): Promise<Job[]> => {
   const params = new URLSearchParams({
     userId,
@@ -60,6 +108,20 @@ export const fetchJobs = async (
   if (profile?.skills?.length) params.set('skills', profile.skills.join(','));
   if (profile?.roles?.length) params.set('roles', profile.roles.join(','));
   if (profile?.searchByProfile) params.set('profileSearch', '1');
+
+  // Where you can work from, visa and pay filters
+  if (where) {
+    const f = where.filters;
+    if (where.country) params.set('country', where.country);
+    params.set('workModes', f.workModes.join(','));
+    params.set('remoteReach', f.remoteReach);
+    params.set('includeUnclear', f.includeUnclear ? '1' : '0');
+    if (where.onsiteLocation) params.set('onsiteLocation', where.onsiteLocation);
+    if (f.visa !== 'any') params.set('visa', f.visa);
+    if (f.nomadOnly) params.set('nomad', '1');
+    if (f.useMinSalary && where.minSalaryUsd) params.set('minSalaryUsd', String(where.minSalaryUsd));
+    if (f.hideNoSalary) params.set('hideNoSalary', '1');
+  }
 
   const response = await fetch(`${API_BASE_URL}/api/jobs?${params.toString()}`);
 
@@ -143,4 +205,15 @@ export const parseCvFile = async (file: File): Promise<CvParseResponse> => {
   }
 
   return (await response.json()) as CvParseResponse;
+};
+
+export const fetchCountries = async (): Promise<string[]> => {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/meta/countries`);
+    if (!response.ok) return [];
+    const data = (await response.json()) as { countries?: string[] };
+    return data.countries ?? [];
+  } catch {
+    return [];
+  }
 };

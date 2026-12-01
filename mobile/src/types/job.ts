@@ -21,6 +21,17 @@ export interface Job {
   geoLock?: string | null;
   source?: string;
   updated?: string;
+  /** Where / visa / pay details read from the posting by the backend */
+  insights?: {
+    workplace: 'remote' | 'hybrid' | 'onsite' | 'unknown';
+    remoteScope: 'global' | 'region' | 'country' | 'unclear' | null;
+    label: string;
+    visa: 'yes' | 'no' | 'unknown';
+    relocation: boolean;
+    salary: { text: string; usdMin: number | null; usdMax: number | null } | null;
+    perks: { key: string; label: string }[];
+    nomadFriendly: boolean;
+  };
 }
 
 export type ExperienceLevel = 'entry' | 'mid' | 'senior' | 'lead';

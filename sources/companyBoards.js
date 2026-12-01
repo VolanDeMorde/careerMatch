@@ -4,7 +4,8 @@
  * the public feeds companies' own careers pages are built on.
  *
  * Each normalizer returns a "raw" job: { id, title, company, location, descriptionHtml,
- * link, source, type, updated, salary }. The backend enriches it (skills, sections, geo-lock).
+ * link, source, type, updated, salary, workplaceType }. Descriptions are kept whole here so
+ * salary / visa details near the end aren't lost; the backend trims them after analysis. The backend enriches it (skills, sections, geo-lock).
  */
 const fs = require('fs');
 const path = require('path');
@@ -12,7 +13,6 @@ const path = require('path');
 const COMPANIES_PATH = process.env.CAREERMATCH_COMPANIES_PATH || path.join(__dirname, '..', 'config', 'companies.json');
 const REQUEST_TIMEOUT_MS = 20000;
 const CONCURRENCY = 6;
-const MAX_DESCRIPTION_CHARS = 8000; // keeps the on-disk archive a sensible size
 
 // ─── Which roles to keep ────────────────────────────────────────────────────
 // Big companies post every kind of job; keep hands-on developer roles only.
@@ -46,7 +46,7 @@ function fromGreenhouse(board, j, name) {
     title: j.title || 'Position',
     company: name || j.company_name || titleCase(board),
     location: (j.location && j.location.name) || 'Location not specified',
-    descriptionHtml: decodeEntities(j.content || '').slice(0, MAX_DESCRIPTION_CHARS),
+    descriptionHtml: decodeEntities(j.content || ''),
     link: j.absolute_url,
     source: 'Greenhouse',
     type: 'Full Time',
@@ -66,10 +66,11 @@ function fromLever(board, j, name) {
     id: `lever_${board}_${j.id}`,
     title: j.text || 'Position',
     company: name || titleCase(board),
-    location: remote ? `Remote - ${c.location || 'Anywhere'}` : (c.location || 'Location not specified'),
-    descriptionHtml: `${j.description || ''}${lists}${j.additional || ''}`.slice(0, MAX_DESCRIPTION_CHARS),
+    location: remote && !/remote/i.test(c.location || '') ? `Remote - ${c.location || 'Anywhere'}` : (c.location || 'Location not specified'),
+    descriptionHtml: `${j.description || ''}${lists}${j.additional || ''}`,
     link: j.hostedUrl || j.applyUrl,
     source: 'Lever',
+    workplaceType: j.workplaceType || '',
     type: c.commitment || 'Full Time',
     updated: j.createdAt ? new Date(j.createdAt).toISOString() : '',
     salary: range,
@@ -82,10 +83,11 @@ function fromAshby(board, j, name) {
     id: `ashby_${board}_${j.id}`,
     title: j.title || 'Position',
     company: name || titleCase(board),
-    location: j.isRemote ? `Remote - ${j.location || 'Anywhere'}` : (j.location || 'Location not specified'),
-    descriptionHtml: (j.descriptionHtml || '').slice(0, MAX_DESCRIPTION_CHARS),
+    location: j.isRemote && !/remote/i.test(j.location || '') ? `Remote - ${j.location || 'Anywhere'}` : (j.location || 'Location not specified'),
+    descriptionHtml: (j.descriptionHtml || ''),
     link: j.jobUrl || j.applyUrl,
     source: 'Ashby',
+    workplaceType: j.isRemote ? 'remote' : String(j.workplaceType || '').toLowerCase().replace('onsite', 'onsite'),
     type: j.employmentType === 'FullTime' ? 'Full Time' : (j.employmentType || 'Full Time'),
     updated: j.publishedAt || '',
     salary: comp.compensationTierSummary || comp.scrapeableCompensationSalarySummary || 'See posting',
@@ -98,10 +100,11 @@ function fromRemoteOk(j) {
     title: j.position || 'Position',
     company: j.company || 'Company',
     location: j.location ? `Remote - ${j.location}` : 'Remote',
-    descriptionHtml: (j.description || '').slice(0, MAX_DESCRIPTION_CHARS),
+    descriptionHtml: (j.description || ''),
     // RemoteOK's API terms ask that you link back to their listing, so use their page URL
     link: j.url,
     source: 'RemoteOK',
+    workplaceType: 'remote', // RemoteOK only lists remote jobs
     type: 'Full Time',
     updated: j.date || '',
     salary: j.salary_min ? `$${j.salary_min} - $${j.salary_max}` : 'See posting',

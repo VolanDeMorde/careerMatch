@@ -12,6 +12,7 @@ const mammoth = require('mammoth');
 const fs = require('fs');
 const path = require('path');
 const companyBoards = require('./sources/companyBoards');
+const jobInsights = require('./sources/jobInsights');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -488,9 +489,10 @@ function calculateDynamicMatchScore(userId, job, searchKeywords = '', searchLoca
   else if (exp === 'mid') score += !isSenior && !isJunior ? 15 : 5;
   else if (exp === 'senior' || exp === 'lead') score += isSenior ? 15 : isJunior ? 0 : 8;
 
-  // 4. Location fit (10)
+  // 4. Location fit (10). With the where-can-I-work filters on, every job that got this far fits.
   const loc = (job.location || '').toLowerCase();
-  if (!searchLocation) score += 5;
+  if (profile.locationFiltered) score += job.insights && job.insights.remoteScope === 'unclear' ? 6 : 10;
+  else if (!searchLocation) score += 5;
   else if (loc.includes(searchLocation.toLowerCase())) score += 10;
   else if (loc.includes('remote') || loc.includes('worldwide') || loc.includes('anywhere')) score += 8;
 
@@ -608,6 +610,7 @@ function loadArchivedJobs() {
           }
 
           if (job.link && (job.link.startsWith('http://') || job.link.startsWith('https://'))) {
+            withInsights(job); // archives saved before insights existed
             archivedJobsMap[job.id] = job;
             jobCache[job.id] = job;
             validCount++;
@@ -793,6 +796,7 @@ async function fetchFromJobicy() {
         link: directApplyUrl,
         applyUrl: directApplyUrl,
         source: 'Jobicy Verified',
+        workplaceType: 'remote', // Jobicy only lists remote jobs
         type: raw.jobType?.[0] || 'Full Time',
         updated: raw.pubDate || '',
       };
@@ -847,6 +851,7 @@ async function fetchFromRemotive() {
         link: directApplyUrl,
         applyUrl: directApplyUrl,
         source: 'Remotive Direct',
+        workplaceType: 'remote', // Remotive only lists remote jobs
         type: raw.job_type || 'Full Time',
         updated: raw.publication_date || '',
       };
@@ -901,6 +906,7 @@ async function fetchFromArbeitnow() {
         link: directApplyUrl,
         applyUrl: directApplyUrl,
         source: 'Arbeitnow Direct',
+        workplaceType: raw.remote ? 'remote' : '',
         type: raw.job_types?.[0] || 'Full Time',
         updated: raw.created_at || '',
       };
@@ -970,22 +976,49 @@ const COMPANY_REFRESH_HOURS = Number(process.env.COMPANY_REFRESH_HOURS) || 6;
 let companyJobsPool = [];
 const companyBoardsStatus = { lastRefresh: null, refreshing: false, jobCount: 0, boards: [] };
 
+const MAX_STORED_DESCRIPTION = 8000; // keeps the on-disk archive a sensible size
+
+/**
+ * Attach location reach, visa, salary and package details (see sources/jobInsights.js).
+ * Safe to call more than once. The provider's own salary text is kept unless it is a
+ * placeholder like "See posting", in which case the parsed range is shown instead.
+ */
+function withInsights(job) {
+  if (!job || job.insights) return job;
+  const insights = jobInsights.analyzeJob(job, { workplaceType: job.workplaceType });
+  job.insights = insights;
+  job.geoLock = insights.workplace === 'remote' && insights.remoteScope !== 'global' ? insights.label : null;
+  if (insights.salary && !/\d/.test(job.salary || '')) job.salary = insights.salary.text;
+  return job;
+}
+
 /** Turn a raw company-board job into the full card shape the apps expect. */
 function enrichJob(raw) {
   const title = stripHtml(raw.title);
   const richDetails = buildRichJobDetails(title, raw.company, raw.descriptionHtml, [], raw.salary);
   const skills = extractSkills(title, richDetails.description);
-  const geoInfo = extractGeoLockInfo(raw.location, richDetails.description);
+  // Analyze the full description first (salary/visa lines are often at the end), then trim it
+  const job = withInsights({
+    title,
+    location: raw.location,
+    description: richDetails.description,
+    salary: raw.salary,
+    type: raw.type,
+    workplaceType: raw.workplaceType,
+  });
+  const description = richDetails.description.slice(0, MAX_STORED_DESCRIPTION);
   return {
     id: raw.id,
     title,
     company: raw.company,
     companyUrl: raw.link,
     location: raw.location,
-    geoLock: geoInfo.isGeoLocked ? geoInfo.label : null,
-    salary: raw.salary,
-    bio: richDetails.description.slice(0, 250) + (richDetails.description.length > 250 ? '...' : ''),
-    description: richDetails.description,
+    geoLock: job.geoLock,
+    salary: job.salary,
+    insights: job.insights,
+    workplaceType: raw.workplaceType,
+    bio: description.slice(0, 250) + (description.length > 250 ? '...' : ''),
+    description,
     responsibilities: richDetails.responsibilities,
     qualifications: richDetails.qualifications,
     benefits: richDetails.benefits,
@@ -1058,7 +1091,8 @@ async function fetchAllProviders(joobleQuery, searchLocation) {
   ]);
 
   const jobs = [...remotiveJobs, ...jobicyJobs, ...arbeitJobs, ...(joobleResult.jobs || [])]
-    .filter((job) => job.link && !isBlacklistedJob(job));
+    .filter((job) => job.link && !isBlacklistedJob(job))
+    .map(withInsights);
 
   // Only cache non-empty results so an outage doesn't stick for 10 minutes
   if (jobs.length > 0) fetchCache.set(key, { at: Date.now(), jobs });
@@ -1085,6 +1119,85 @@ function buildSearchQuery({ keywords, roles, skills, category, expLevel }) {
   }
   return query.trim() || CATEGORY_KEYWORDS.all;
 }
+
+// ─── Where-can-I-work, visa and salary filters ──────────────────────────────
+/**
+ * Query params (all optional; when none are given the old `location` matching is used):
+ *   country      where you live, e.g. "Cyprus" — decides which remote jobs you can do
+ *   workModes    remote,hybrid,onsite (comma list; default all three)
+ *   remoteReach  global   = only jobs open worldwide
+ *                eligible = jobs you can do from your country (worldwide, your region, or your country) [default]
+ *                any      = any remote job
+ *   includeUnclear  1 (default) / 0 — keep remote jobs that don't say which countries they accept
+ *   onsiteLocation  city/country for hybrid & on-site jobs (default: your country)
+ *   visa         any [default] | not_no = hide "no sponsorship" jobs | yes = only jobs that sponsor
+ *   nomad        1 = only nomad-friendly jobs (worldwide remote / mentions digital nomads)
+ *   minSalaryUsd number — hide jobs whose top of range is below this (approx. USD)
+ *   hideNoSalary 1 = hide jobs that don't state a salary
+ */
+function parseWorkFilters(q) {
+  const keys = ['country', 'workModes', 'remoteReach', 'onsiteLocation', 'visa', 'nomad', 'minSalaryUsd', 'hideNoSalary'];
+  const active = keys.some((k) => q[k] !== undefined && String(q[k]).trim() !== '');
+  const country = jobInsights.normalizeCountry(q.country || '');
+  const modes = parseList(q.workModes).map((m) => m.toLowerCase());
+  const minSalary = Number(q.minSalaryUsd);
+  return {
+    active,
+    country,
+    workModes: modes.length ? modes : ['remote', 'hybrid', 'onsite'],
+    remoteReach: ['global', 'eligible', 'any'].includes(q.remoteReach) ? q.remoteReach : 'eligible',
+    includeUnclear: q.includeUnclear !== '0',
+    onsiteLocation: String(q.onsiteLocation || '').trim() || country || '',
+    visa: ['yes', 'not_no'].includes(q.visa) ? q.visa : 'any',
+    nomad: q.nomad === '1',
+    minSalaryUsd: Number.isFinite(minSalary) && minSalary > 0 ? minSalary : 0,
+    hideNoSalary: q.hideNoSalary === '1',
+  };
+}
+
+function passesWorkFilters(job, f) {
+  const ins = job.insights || {};
+
+  // Where
+  if (ins.workplace === 'remote') {
+    if (!f.workModes.includes('remote')) return false;
+    if (f.remoteReach === 'global' && ins.remoteScope !== 'global') return false;
+    // Without a home country we can't judge eligibility, so "eligible" means any remote job
+    if (f.remoteReach === 'eligible' && f.country) {
+      const ok = jobInsights.remoteEligibility(ins, f.country);
+      if (ok === false) return false;
+      if (ok === 'unclear' && !f.includeUnclear) return false;
+    }
+  } else if (ins.workplace === 'hybrid' || ins.workplace === 'onsite') {
+    if (!f.workModes.includes(ins.workplace)) return false;
+    if (f.onsiteLocation) {
+      const target = f.onsiteLocation.toLowerCase();
+      const targetCountry = jobInsights.normalizeCountry(f.onsiteLocation);
+      const inPlace = String(job.location || '').toLowerCase().includes(target)
+        || (targetCountry && (ins.countries || []).includes(targetCountry));
+      if (!inPlace) return false;
+    }
+  } else if (f.workModes.length < 3) {
+    return false; // location unknown, and you asked for specific work modes
+  }
+
+  // Visa / nomad
+  if (f.visa === 'yes' && ins.visa !== 'yes') return false;
+  if (f.visa === 'not_no' && ins.visa === 'no') return false;
+  if (f.nomad && !ins.nomadFriendly) return false;
+
+  // Salary
+  if (!ins.salary) return !f.hideNoSalary;
+  if (f.minSalaryUsd && ins.salary.usdMax !== null && ins.salary.usdMax < f.minSalaryUsd) return false;
+  return true;
+}
+
+/**
+ * GET /api/meta/countries — country names the filters understand (for dropdowns).
+ */
+app.get('/api/meta/countries', (_req, res) => {
+  res.json({ countries: jobInsights.COUNTRIES });
+});
 
 /**
  * GET /api/jobs
@@ -1128,10 +1241,14 @@ app.get('/api/jobs', async (req, res) => {
     : 10;
 
   const userHistory = userSwipes[userId] || {};
+  const filters = parseWorkFilters(req.query);
+  profile.locationFiltered = filters.active;
 
   const rankAndPage = (pool) => {
     const ranked = pool
-      .filter((job) => !userHistory[job.id] && isLocationMatch(job.location, searchLocation) && isExperienceLevelMatch(job.title, job.description, searchExpLevel))
+      .filter((job) => !userHistory[job.id]
+        && (filters.active ? passesWorkFilters(withInsights(job), filters) : isLocationMatch(job.location, searchLocation))
+        && isExperienceLevelMatch(job.title, job.description, searchExpLevel))
       .map((job) => ({
         ...job,
         matchScore: calculateDynamicMatchScore(userId, job, explicitKeywords, searchLocation, searchExpLevel, profile),
@@ -1493,6 +1610,9 @@ if (require.main === module) {
 
 module.exports = {
   app,
+  withInsights,
+  passesWorkFilters,
+  parseWorkFilters,
   enrichJob,
   refreshCompanyJobs,
   companyBoardsStatus,

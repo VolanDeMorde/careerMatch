@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence, useMotionValue, useTransform } from 'framer-motion';
 import { MapPin, X, Check, Zap, RefreshCw, LogOut, UserRound, Moon, Sun, Search, RotateCcw, Info, ExternalLink, SlidersHorizontal, Bookmark, Edit3, Target, Briefcase, DollarSign, Wrench } from 'lucide-react';
-import { fetchJobs, recordSwipe, parseCvFile, type JobCategory } from './careermatchApi';
+import { fetchJobs, recordSwipe, parseCvFile, fetchCountries, DEFAULT_WORK_FILTERS, type JobCategory, type JobInsights, type WorkFilters } from './careermatchApi';
 import LandingPage from './LandingPage';
 import { useDeviceInfo } from './useDeviceInfo';
 import { useTheme } from './useTheme';
@@ -28,6 +28,7 @@ type Job = {
   source?: string;
   type?: string;
   geoLock?: string | null;
+  insights?: JobInsights;
 };
 
 type SavedJobStatus = 'saved' | 'reviewed' | 'applied' | 'archived';
@@ -69,6 +70,8 @@ type UserProfile = {
   preferredRoles: string[];
   skills: string[];
   preferredLocations: string[];
+  /** Where you live: decides which remote jobs you can actually do */
+  homeCountry?: string;
   salaryMin: number;
   salaryMax: number;
   experienceLevel: ExperienceLevel;
@@ -437,7 +440,8 @@ const rankJobsForProfile = (jobs: Job[], profile: UserProfile, swipeHistory: Swi
         reasons.push('Location fit');
       }
 
-      const salaryRange = parseSalaryRange(job.salary);
+      const usd = job.insights?.salary;
+      const salaryRange = usd && usd.usdMin && usd.usdMax ? { min: usd.usdMin, max: usd.usdMax } : parseSalaryRange(job.salary);
       if (salaryRange) {
         if (salaryRange.max >= profile.salaryMin && salaryRange.min <= profile.salaryMax) {
           score += 15;
@@ -635,12 +639,7 @@ const JobCard = ({ job, index, onSwipe, onOpenDetail, cardHeight, isMobile }: Jo
           <span className="truncate text-slate-300">{job.location}</span>
         </div>
 
-        {job.geoLock && (
-          <div className="mt-1 flex items-center gap-1.5 px-3 py-1 bg-amber-950/90 border border-amber-500/60 rounded-xl text-xs font-bold text-amber-300 shadow-md">
-            <MapPin size={14} className="text-amber-400 flex-shrink-0 animate-pulse" />
-            <span>📍 {job.geoLock}</span>
-          </div>
-        )}
+        <InsightBadges job={job} />
 
         {job.bio && (
           <p
@@ -675,6 +674,68 @@ const JobCard = ({ job, index, onSwipe, onOpenDetail, cardHeight, isMobile }: Jo
         )}
       </div>
     </motion.div>
+  );
+};
+
+// ─── Where / visa / pay display ───────────────────────────────────────────
+const reachStyle = (ins?: JobInsights) => {
+  if (!ins) return 'bg-slate-800/80 border-slate-600/60 text-slate-200';
+  if (ins.workplace === 'remote' && ins.remoteScope === 'global') return 'bg-emerald-950/80 border-emerald-500/60 text-emerald-200';
+  if (ins.workplace === 'remote' && ins.remoteScope === 'unclear') return 'bg-slate-800/80 border-slate-500/60 text-slate-200';
+  if (ins.workplace === 'remote') return 'bg-amber-950/80 border-amber-500/60 text-amber-200';
+  return 'bg-sky-950/80 border-sky-500/50 text-sky-200';
+};
+
+const usdNote = (salary: NonNullable<JobInsights['salary']>) =>
+  salary.approxUsd && salary.usdMin ? ` (≈ $${Math.round(salary.usdMin / 1000)}K–$${Math.round((salary.usdMax ?? salary.usdMin) / 1000)}K)` : '';
+
+/** Compact badges on the swipe card: reach, salary, visa, nomad, top perks. */
+const InsightBadges = ({ job }: { job: Job }) => {
+  const ins = job.insights;
+  if (!ins) {
+    return job.geoLock ? (
+      <div className="mt-1 inline-flex items-center gap-1.5 px-3 py-1 bg-amber-950/90 border border-amber-500/60 rounded-xl text-xs font-bold text-amber-300">
+        <MapPin size={14} className="text-amber-400 flex-shrink-0" /> {job.geoLock}
+      </div>
+    ) : null;
+  }
+  const chip = 'px-2 py-0.5 rounded-lg border text-[11px] font-bold';
+  return (
+    <div className="flex flex-wrap gap-1.5 pt-1" data-testid="insight-badges">
+      <span className={`${chip} ${reachStyle(ins)}`}>{ins.workplace === 'remote' && ins.remoteScope === 'global' ? '🌍 ' : '📍 '}{ins.label}</span>
+      {ins.salary && <span className={`${chip} bg-emerald-950/70 border-emerald-500/40 text-emerald-200`}>💰 {ins.salary.text}</span>}
+      {ins.visa === 'yes' && <span className={`${chip} bg-violet-950/80 border-violet-500/50 text-violet-200`}>✈️ Sponsors visa</span>}
+      {ins.visa === 'no' && <span className={`${chip} bg-rose-950/70 border-rose-500/40 text-rose-200`}>No visa sponsorship</span>}
+      {ins.nomadFriendly && <span className={`${chip} bg-teal-950/80 border-teal-500/50 text-teal-200`}>🧳 Nomad-friendly</span>}
+      {ins.perks.slice(0, 3).map((p) => (
+        <span key={p.key} className={`${chip} bg-slate-800/80 border-slate-600/60 text-slate-200`}>{p.label}</span>
+      ))}
+    </div>
+  );
+};
+
+/** Full "where, visa & pay" panel for job details and the saved-jobs dashboard. */
+const JobFactsPanel = ({ job }: { job: Job }) => {
+  const ins = job.insights;
+  if (!ins) return null;
+  const visaText = ins.visa === 'yes' ? 'Yes, the posting says they sponsor visas'
+    : ins.visa === 'no' ? 'No, the posting says no visa sponsorship'
+      : 'Not mentioned in the posting';
+  const reachText = ins.workplace !== 'remote' ? ins.label
+    : ins.remoteScope === 'global' ? 'Remote from any country'
+      : ins.remoteScope === 'unclear' ? 'Remote, but the posting does not say which countries are accepted. Check before applying.'
+        : `Remote, but only from: ${[...ins.remoteRegions.map((r) => r.toUpperCase()), ...ins.remoteCountries].join(', ')}`;
+  const row = 'flex gap-2 text-xs cm-text';
+  return (
+    <div className="mb-4 p-3.5 rounded-2xl border cm-border cm-card space-y-2" data-testid="job-facts">
+      <h3 className="text-xs uppercase tracking-wider font-bold text-cyan-400">Where, visa & pay</h3>
+      <div className={row}><span className="w-24 cm-muted flex-shrink-0">Where</span><span>{reachText}</span></div>
+      <div className={row}><span className="w-24 cm-muted flex-shrink-0">Visa</span><span>{visaText}{ins.relocation ? ' · Relocation support mentioned' : ''}</span></div>
+      <div className={row}><span className="w-24 cm-muted flex-shrink-0">Salary</span><span>{ins.salary ? `${ins.salary.text}${usdNote(ins.salary)}` : 'Not listed'}</span></div>
+      {ins.contract && <div className={row}><span className="w-24 cm-muted flex-shrink-0">Contract</span><span>Contractor / freelance role</span></div>}
+      {ins.nomadFriendly && <div className={row}><span className="w-24 cm-muted flex-shrink-0">Nomad</span><span>Can be done from any country, a fit for digital nomad visas. Check the visa's income rules.</span></div>}
+      <div className={row}><span className="w-24 cm-muted flex-shrink-0">Package</span><span>{ins.perks.length ? ins.perks.map((p) => p.label).join(' · ') : 'Not detailed'}</span></div>
+    </div>
   );
 };
 
@@ -727,15 +788,10 @@ const JobDetailModal = ({ job, onClose, onApply }: { job: Job; onClose: () => vo
           )}
         </div>
 
-        {job.geoLock && (
+        {job.insights ? <JobFactsPanel job={job} /> : job.geoLock && (
           <div className="mb-4 p-3.5 bg-amber-950/90 border border-amber-500/60 rounded-2xl flex items-start gap-2.5 text-amber-200 text-xs font-semibold shadow-lg">
-            <MapPin size={16} className="text-amber-400 flex-shrink-0 mt-0.5 animate-pulse" />
-            <div>
-              <p className="font-bold text-amber-300">📍 Local Presence Requirement ({job.geoLock})</p>
-              <p className="mt-0.5 text-amber-200/90 leading-relaxed">
-                This job posting specifies a local presence requirement. Jooble or the hiring company may grey out the application button if accessed outside {job.geoLock}.
-              </p>
-            </div>
+            <MapPin size={16} className="text-amber-400 flex-shrink-0 mt-0.5" />
+            <p className="font-bold text-amber-300">📍 {job.geoLock}</p>
           </div>
         )}
 
@@ -987,6 +1043,9 @@ const ProfileOnboarding = ({ session, initialProfile, onCompleted, onCancelEdit,
   const [preferredRolesInput, setPreferredRolesInput] = useState(initialProfile?.preferredRoles.join(', ') ?? '');
   const [skillsInput, setSkillsInput] = useState(initialProfile?.skills.join(', ') ?? '');
   const [locationsInput, setLocationsInput] = useState(initialProfile?.preferredLocations.join(', ') ?? '');
+  const [homeCountry, setHomeCountry] = useState(initialProfile?.homeCountry ?? '');
+  const [countries, setCountries] = useState<string[]>([]);
+  useEffect(() => { fetchCountries().then(setCountries); }, []);
   const [salaryMin, setSalaryMin] = useState(String(initialProfile?.salaryMin ?? 90000));
   const [salaryMax, setSalaryMax] = useState(String(initialProfile?.salaryMax ?? 170000));
   const [experienceLevel, setExperienceLevel] = useState<ExperienceLevel>(initialProfile?.experienceLevel ?? 'mid');
@@ -1069,6 +1128,7 @@ const ProfileOnboarding = ({ session, initialProfile, onCompleted, onCancelEdit,
       preferredRoles: roles.length > 0 ? roles : ['Developer', 'Software Engineer'],
       skills: skills.length > 0 ? skills : ['Software', 'TypeScript', 'React'],
       preferredLocations: locations.length > 0 ? locations : ['Remote'],
+      homeCountry: homeCountry.trim() || undefined,
       salaryMin: salaryMinNum,
       salaryMax: salaryMaxNum,
       experienceLevel,
@@ -1138,6 +1198,21 @@ const ProfileOnboarding = ({ session, initialProfile, onCompleted, onCancelEdit,
           </div>
 
           <div className="md:col-span-2">
+            <label className="block text-sm font-semibold cm-muted mb-1">Country you live in</label>
+            <input
+              value={homeCountry}
+              onChange={(event) => setHomeCountry(event.target.value)}
+              placeholder="e.g. Cyprus"
+              list="cm-country-list"
+              className="cm-input w-full rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-cyan-400"
+            />
+            <datalist id="cm-country-list">
+              {countries.map((c) => <option key={c} value={c} />)}
+            </datalist>
+            <p className="text-xs cm-muted mt-1">Used to show only remote jobs you can do from where you live.</p>
+          </div>
+
+          <div className="md:col-span-2">
             <label className="block text-sm font-semibold cm-muted mb-1">Preferred Locations</label>
             <input
               value={locationsInput}
@@ -1149,7 +1224,7 @@ const ProfileOnboarding = ({ session, initialProfile, onCompleted, onCancelEdit,
           </div>
 
           <div>
-            <label className="block text-sm font-semibold cm-muted mb-1">Minimum Salary ($)</label>
+            <label className="block text-sm font-semibold cm-muted mb-1">Minimum Salary (USD / year)</label>
             <input
               value={salaryMin}
               onChange={(event) => setSalaryMin(event.target.value)}
@@ -1252,6 +1327,28 @@ const SwipeApp = ({ session, profile, onEditProfile, onLogout, isMobile, viewpor
     () => profile.preferredLocations?.[0] || (profile.remotePreference === 'remote' ? 'Remote' : '')
   );
   const [minMatchThreshold, setMinMatchThreshold] = useState<number>(0);
+  // Where / visa / pay filters, remembered per user in this browser
+  const workFiltersKey = `careermatch_work_filters_${session.userId}`;
+  const [workFilters, setWorkFilters] = useState<WorkFilters>(() => {
+    try {
+      const stored = localStorage.getItem(workFiltersKey);
+      return stored ? { ...DEFAULT_WORK_FILTERS, ...JSON.parse(stored) } : DEFAULT_WORK_FILTERS;
+    } catch {
+      return DEFAULT_WORK_FILTERS;
+    }
+  });
+  const updateWorkFilters = (patch: Partial<WorkFilters>) => {
+    setWorkFilters((prev) => {
+      const next = { ...prev, ...patch };
+      try { localStorage.setItem(workFiltersKey, JSON.stringify(next)); } catch { /* storage unavailable */ }
+      return next;
+    });
+  };
+  const toggleWorkMode = (mode: WorkFilters['workModes'][number]) => {
+    const has = workFilters.workModes.includes(mode);
+    const next = has ? workFilters.workModes.filter((m) => m !== mode) : [...workFilters.workModes, mode];
+    if (next.length > 0) updateWorkFilters({ workModes: next });
+  };
   const [lastSwipedCard, setLastSwipedCard] = useState<{ job: Job; direction: SwipeDirection } | null>(null);
   const [selectedDetailJob, setSelectedDetailJob] = useState<Job | null>(null);
   const [activeView, setActiveView] = useState<'swipe' | 'dashboard'>('swipe');
@@ -1331,6 +1428,12 @@ const SwipeApp = ({ session, profile, onEditProfile, onLogout, isMobile, viewpor
         roles: profile.preferredRoles,
         // Category still matches the one inferred from the profile -> search by profile roles/skills
         searchByProfile: category === inferCategoryFromProfile(profile),
+      }, {
+        filters: workFilters,
+        country: profile.homeCountry,
+        // The location box is for hybrid / on-site jobs; "Remote" there means no on-site place
+        onsiteLocation: /^(remote|anywhere|worldwide)$/i.test(locationFilter.trim()) ? undefined : locationFilter.trim() || undefined,
+        minSalaryUsd: profile.salaryMin,
       });
       const ranked = rankJobsForProfile(jobs, profile, getUserSwipeHistory(session.userId));
       setCards(ranked);
@@ -1345,7 +1448,7 @@ const SwipeApp = ({ session, profile, onEditProfile, onLogout, isMobile, viewpor
 
   useEffect(() => {
     loadJobs();
-  }, [session.userId, category, locationFilter, customKeyword, profile.experienceLevel, profile.skills, profile.preferredRoles]);
+  }, [session.userId, category, locationFilter, customKeyword, profile.experienceLevel, profile.skills, profile.preferredRoles, profile.homeCountry, profile.salaryMin, workFilters]);
 
   const handleSwipe = async (direction: SwipeDirection, job: Job) => {
     setLastSwipedCard({ job, direction });
@@ -1549,6 +1652,8 @@ const SwipeApp = ({ session, profile, onEditProfile, onLogout, isMobile, viewpor
                       ))}
                     </div>
                   </div>
+
+                  <JobFactsPanel job={selectedSavedJob.job} />
 
                   <div className="border-t cm-border pt-3.5">
                     <h4 className="text-xs uppercase tracking-wider font-bold text-cyan-400 mb-2">Perks & Benefits</h4>
@@ -1808,6 +1913,66 @@ const SwipeApp = ({ session, profile, onEditProfile, onLogout, isMobile, viewpor
                 </div>
               </div>
 
+              {/* Where / visa / pay filters */}
+              <div className="pt-2 border-t cm-border space-y-2" data-testid="work-filters">
+                <span className="text-[11px] font-bold uppercase tracking-wider cm-muted flex items-center gap-1">
+                  <MapPin size={12} className="text-cyan-400" /> Where, visa & pay
+                </span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {([['remote', 'Remote'], ['hybrid', 'Hybrid'], ['onsite', 'On-site']] as const).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => toggleWorkMode(mode)}
+                      className={`px-2 py-1.5 rounded-xl text-xs font-semibold transition-all ${workFilters.workModes.includes(mode) ? 'bg-cyan-500 text-white shadow-md' : 'cm-card border cm-border cm-muted hover:opacity-80'}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {workFilters.workModes.includes('remote') && (
+                  <select
+                    aria-label="Remote reach"
+                    value={workFilters.remoteReach}
+                    onChange={(e) => updateWorkFilters({ remoteReach: e.target.value as WorkFilters['remoteReach'] })}
+                    className="w-full rounded-xl px-2.5 py-1.5 text-xs font-medium cm-input"
+                  >
+                    <option value="eligible">Remote I can do from {profile.homeCountry || 'my country'}</option>
+                    <option value="global">Remote from anywhere (worldwide only)</option>
+                    <option value="any">Any remote job</option>
+                  </select>
+                )}
+                {workFilters.workModes.includes('remote') && workFilters.remoteReach === 'eligible' && !profile.homeCountry && (
+                  <p className="text-[11px] text-amber-400">Set your country in your profile to filter remote jobs by where you live.</p>
+                )}
+                <select
+                  aria-label="Visa sponsorship"
+                  value={workFilters.visa}
+                  onChange={(e) => updateWorkFilters({ visa: e.target.value as WorkFilters['visa'] })}
+                  className="w-full rounded-xl px-2.5 py-1.5 text-xs font-medium cm-input"
+                >
+                  <option value="any">Visa: any</option>
+                  <option value="not_no">Hide "no visa sponsorship" jobs</option>
+                  <option value="yes">Only jobs that sponsor visas</option>
+                </select>
+                {[
+                  { key: 'includeUnclear' as const, label: 'Include remote jobs that don\'t say which countries' },
+                  { key: 'nomadOnly' as const, label: 'Nomad-friendly only (work from any country)' },
+                  { key: 'useMinSalary' as const, label: `Salary at least $${Math.round((profile.salaryMin || 0) / 1000)}K/yr (my minimum)` },
+                  { key: 'hideNoSalary' as const, label: 'Hide jobs without a listed salary' },
+                ].map((opt) => (
+                  <label key={opt.key} className="flex items-start gap-2 text-xs cm-text cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={workFilters[opt.key]}
+                      onChange={(e) => updateWorkFilters({ [opt.key]: e.target.checked } as Partial<WorkFilters>)}
+                      className="mt-0.5 accent-cyan-500"
+                    />
+                    <span>{opt.label}</span>
+                  </label>
+                ))}
+              </div>
+
               {/* Edit Criteria Action Button */}
               <button
                 onClick={onEditProfile}
@@ -1845,7 +2010,7 @@ const SwipeApp = ({ session, profile, onEditProfile, onLogout, isMobile, viewpor
                     <input
                       value={locationFilter}
                       onChange={(event) => setLocationFilter(event.target.value)}
-                      placeholder="Location (e.g. Remote, US)"
+                      placeholder="City/country for on-site jobs"
                       className="w-full rounded-xl pl-8 pr-3 py-2 text-xs sm:text-sm font-medium cm-input outline-none focus:ring-2 focus:ring-cyan-400 shadow-sm"
                     />
                     <MapPin size={14} className="absolute left-2.5 top-3 text-cyan-400" />

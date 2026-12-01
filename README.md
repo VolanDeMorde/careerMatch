@@ -31,6 +31,7 @@ CareerMatch delivers an intuitive, fast, and engaging job search experience insp
 CareerMatch/
 ├── jobswipe_backend.js      # Express API server (port 3000) — scoring engine, job aggregation, CV parser
 ├── sources/companyBoards.js # Reads company job boards (Greenhouse / Lever / Ashby) + RemoteOK
+├── sources/jobInsights.js   # Reads where / visa / salary / package details from each posting
 ├── config/companies.json    # The companies to read — edit to add your own
 ├── scripts/checkCompanies.js# `npm run check-companies` — reports which boards work
 ├── data/                    # Local, git-ignored: jobs_archive.json (30-day job cache) + user_data.json (your swipes & saved jobs)
@@ -90,6 +91,20 @@ npm run check-companies
 
 It lists which boards work and how many developer jobs each has. `GET /api/sources/status` shows the same for the running server.
 
+## 🌍 Where, Visa & Pay
+
+Every job is read for details job sites usually hide behind filters or paywalls (`sources/jobInsights.js`):
+
+- **Where**: remote / hybrid / on-site. For remote jobs, *where from*: worldwide, a region (e.g. Europe, EMEA), or specific countries. Set the country you live in and the feed shows only remote jobs you can actually do from there.
+- **Visa sponsorship**: yes / no / not mentioned, from the posting's own wording, plus whether relocation support is mentioned.
+- **Salary**: the pay range, converted to a yearly figure, with an approximate USD amount to compare currencies. Conversion rates are rough. Edit `USD_RATE` to update them.
+- **Package**: equity, bonus, health cover, pension/401(k), time off, parental leave, learning budget, home-office stipend.
+- **Nomad-friendly**: jobs you can do from any country, which is what a digital nomad visa needs. Check each country's official visa page for its income rules.
+
+These are read from free text, so "not mentioned" means the posting doesn't say, not that the answer is no.
+
+`GET /api/jobs` filters: `country`, `workModes` (remote,hybrid,onsite), `remoteReach` (eligible | global | any), `includeUnclear`, `onsiteLocation`, `visa` (any | not_no | yes), `nomad`, `minSalaryUsd`, `hideNoSalary`.
+
 ## 💾 Local Data
 
 Everything is saved on your machine in `data/` (git-ignored): swipes, saved jobs, learned skill preferences, and the apply queue survive restarts. Delete `data/user_data.json` to start fresh.
@@ -103,6 +118,7 @@ Everything is saved on your machine in `data/` (git-ignored): swipes, saved jobs
 | `POST` | `/api/swipe` | Record a swipe; updates telemetry & skill weights |
 | `GET` | `/api/saved-jobs` | Retrieve right-swiped jobs for a user |
 | `POST` | `/api/parse-cv` | Upload & parse a PDF/DOCX resume |
+| `GET` | `/api/meta/countries` | Countries the location filters understand |
 | `GET` | `/api/sources/status` | Company job-board health from the last refresh |
 | `GET` | `/api/analytics` | Provider telemetry & top engaged skills |
 | `GET` | `/api/pro/queue` | View guided auto-apply task queue |
