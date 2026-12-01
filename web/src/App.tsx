@@ -1043,7 +1043,8 @@ const ProfileOnboarding = ({ session, initialProfile, onCompleted, onCancelEdit,
       }
     } catch (err) {
       console.error('Failed to parse CV:', err);
-      setCvNotice('Resume attached.');
+      // Show the real reason so you know to fill skills in by hand or try another file
+      setCvNotice(`⚠️ Resume attached, but it couldn't be analyzed: ${err instanceof Error ? err.message : 'unknown error'}`);
     } finally {
       setIsParsingCv(false);
     }

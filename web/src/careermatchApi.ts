@@ -137,7 +137,9 @@ export const parseCvFile = async (file: File): Promise<CvParseResponse> => {
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to parse CV file. Status: ${response.status}`);
+    // The backend explains what went wrong (e.g. scanned PDF, unsupported file type)
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(body?.error || `Failed to parse CV file. Status: ${response.status}`);
   }
 
   return (await response.json()) as CvParseResponse;

@@ -121,3 +121,44 @@ test('profileSearch=1 searches by resume roles even with an auto-picked category
   const q = buildSearchQuery({ keywords: '', roles: ['Data Analyst'], skills: ['SQL'], category: 'data', expLevel: 'mid' });
   assert.equal(q, '"Data Analyst" SQL');
 });
+
+// ─── Resume upload (/api/parse-cv) ───────────────────────────────────────────
+async function uploadCv(filename, type) {
+  const form = new FormData();
+  const bytes = fs.readFileSync(path.join(__dirname, 'fixtures', filename));
+  form.append('cv', new Blob([bytes], { type }), filename);
+  const res = await fetch(`${base}/api/parse-cv`, { method: 'POST', body: form });
+  return { status: res.status, body: await res.json() };
+}
+
+for (const file of ['resume-reportlab.pdf', 'resume-chrome.pdf']) {
+  test(`PDF resume is parsed: ${file}`, async () => {
+    // resume-reportlab.pdf made the old pdf-parse v1 fail with "bad XRef entry"
+    const { status, body } = await uploadCv(file, 'application/pdf');
+    assert.equal(status, 200);
+    assert.ok(body.extractedSkills.includes('SQL'));
+    assert.ok(body.extractedSkills.includes('Tableau'));
+    assert.deepEqual(body.extractedRoles, ['Data Analyst']);
+  });
+}
+
+test('DOCX resume is parsed', async () => {
+  const { status, body } = await uploadCv('resume.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  assert.equal(status, 200);
+  assert.ok(body.extractedSkills.includes('React'));
+  assert.deepEqual(body.extractedRoles, ['Frontend Engineer']);
+});
+
+test('scanned PDF with no text gives a clear error instead of empty results', async () => {
+  const { status, body } = await uploadCv('scanned-no-text.pdf', 'application/pdf');
+  assert.equal(status, 422);
+  assert.match(body.error, /No readable text/);
+});
+
+test('unsupported file type gives a clear error', async () => {
+  const form = new FormData();
+  form.append('cv', new Blob([Buffer.from('fake image bytes')], { type: 'image/png' }), 'photo.png');
+  const res = await fetch(`${base}/api/parse-cv`, { method: 'POST', body: form });
+  assert.equal(res.status, 422);
+  assert.match((await res.json()).error, /Unsupported file type/);
+});

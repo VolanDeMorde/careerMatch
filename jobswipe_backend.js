@@ -7,7 +7,7 @@ try {
 const express = require('express');
 const cors = require('cors');
 const multer = require('multer');
-const pdfParse = require('pdf-parse');
+const { PDFParse } = require('pdf-parse');
 const mammoth = require('mammoth');
 const fs = require('fs');
 const path = require('path');
@@ -168,12 +168,17 @@ async function extractTextFromCv(fileBuffer, mimeType = '', filename = '') {
   const name = filename.toLowerCase();
 
   if (mimeType === 'application/pdf' || name.endsWith('.pdf')) {
+    // pdf-parse v2 (modern pdf.js). v1 failed on many valid PDFs with "bad XRef entry".
+    const parser = new PDFParse({ data: fileBuffer });
     try {
-      const parsed = await pdfParse(fileBuffer);
-      return parsed.text || '';
+      const parsed = await parser.getText();
+      // Drop the "-- 1 of 2 --" page markers pdf-parse adds between pages
+      return (parsed.text || '').replace(/^-- \d+ of \d+ --$/gm, '');
     } catch (err) {
       console.error('[CV PARSE] Error parsing PDF:', err.message);
-      return '';
+      throw new CvReadError('This PDF could not be read. Try re-saving it (e.g. "Save as PDF" from Word or Google Docs) or upload a .docx instead.');
+    } finally {
+      await parser.destroy().catch(() => {});
     }
   }
 
@@ -188,12 +193,21 @@ async function extractTextFromCv(fileBuffer, mimeType = '', filename = '') {
       return result.value || '';
     } catch (err) {
       console.error('[CV PARSE] Error parsing DOCX:', err.message);
-      return '';
+      throw new CvReadError(name.endsWith('.doc')
+        ? 'Old .doc files are not supported. Save it as .docx or PDF and upload again.'
+        : 'This Word file could not be read. Try re-saving it as .docx or PDF.');
     }
   }
 
-  return fileBuffer.toString('utf8');
+  if (mimeType.startsWith('text/') || name.endsWith('.txt') || name.endsWith('.md')) {
+    return fileBuffer.toString('utf8');
+  }
+
+  throw new CvReadError('Unsupported file type. Upload a PDF, .docx or .txt resume.');
 }
+
+/** An error whose message is safe and useful to show the user. */
+class CvReadError extends Error {}
 
 /**
  * Extracts skills, roles, and suggested headline from resume text.
@@ -257,6 +271,12 @@ app.post('/api/parse-cv', upload.single('cv'), async (req, res) => {
     }
 
     const cvText = await extractTextFromCv(req.file.buffer, req.file.mimetype, req.file.originalname);
+    if (cvText.trim().length < 20) {
+      // Typically a scanned resume (an image inside a PDF) — there is no text to read
+      return res.status(422).json({
+        error: 'No readable text found in this resume. If it is a scanned image, export a text-based PDF or .docx instead.',
+      });
+    }
     const parsedData = extractCvProfileData(cvText);
 
     console.log(`[CV PARSE] Parsed ${req.file.originalname}: ${parsedData.skills.length} skills, ${parsedData.roles.length} roles found.`);
@@ -270,6 +290,9 @@ app.post('/api/parse-cv', upload.single('cv'), async (req, res) => {
       characterCount: cvText.length,
     });
   } catch (error) {
+    if (error instanceof CvReadError) {
+      return res.status(422).json({ error: error.message });
+    }
     console.error('[CV PARSE] Endpoint error:', error);
     return res.status(500).json({ error: 'Failed to process CV document.' });
   }
