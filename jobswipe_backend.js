@@ -34,14 +34,22 @@ if (process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_PRIVATE_KEY) {
   }
 }
 
+// All local data (job archive + your swipes/saved jobs) lives here; git-ignored.
+const DATA_DIR = process.env.CAREERMATCH_DATA_DIR || path.join(__dirname, 'data');
+
 const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
   storage: multer.memoryStorage(),
 });
 
 // ─── Jooble API Configuration ────────────────────────────────────────────────
-const JOOBLE_API_KEY = process.env.JOOBLE_API_KEY || 'e753bea3-58fb-4815-8e4d-1eeaca85e678';
-const JOOBLE_API_URL = `https://jooble.org/api/${JOOBLE_API_KEY}`;
+// The key must come from .env — never commit it. Without a key, Jooble is skipped
+// and the other three providers (which need no key) still work.
+const JOOBLE_API_KEY = (process.env.JOOBLE_API_KEY || '').trim();
+const JOOBLE_API_URL = JOOBLE_API_KEY ? `https://jooble.org/api/${JOOBLE_API_KEY}` : '';
+if (!JOOBLE_API_KEY) {
+  console.warn('⚠️ JOOBLE_API_KEY not set in .env — Jooble results will be skipped.');
+}
 
 // ─── Category → keyword mapping for Jooble searches ─────────────────────────
 const CATEGORY_KEYWORDS = {
@@ -342,8 +350,14 @@ function buildRichJobDetails(title, company, rawDescription, skills, salary) {
   };
 }
 
-// ─── Provider Telemetry & Dynamic Skill Weighting Stores ────────────────────
-const userSwipes = {};
+// ─── Local Persistence (single-user, saved to disk) ─────────────────────────
+// Everything a user does (swipes, saved jobs, learned skill weights, telemetry,
+// apply queue) is written to data/user_data.json so it survives restarts.
+// The data/ folder is git-ignored so personal data never gets pushed.
+const USER_DATA_PATH = path.join(DATA_DIR, 'user_data.json');
+
+const userSwipes = {}; // { userId: { jobId: 'right' | 'left' } }
+const savedJobsStore = {}; // { userId: { jobId: jobObject } } — full copies, so saved jobs outlive the 30-day archive
 const jobCache = {};
 const userSkillWeights = {}; // { userId: { "react": 4, "typescript": 6 } }
 const providerTelemetry = {
@@ -352,65 +366,131 @@ const providerTelemetry = {
   'Jooble': { rightSwipes: 0, leftSwipes: 0, totalSwipes: 0 },
   'Arbeitnow Direct': { rightSwipes: 0, leftSwipes: 0, totalSwipes: 0 },
 };
+const proTaskQueue = [];
+const proAuditLogs = [];
+
+function loadUserData() {
+  try {
+    if (!fs.existsSync(USER_DATA_PATH)) return;
+    const data = JSON.parse(fs.readFileSync(USER_DATA_PATH, 'utf8'));
+    Object.assign(userSwipes, data.userSwipes || {});
+    Object.assign(savedJobsStore, data.savedJobs || {});
+    Object.assign(userSkillWeights, data.userSkillWeights || {});
+    Object.assign(providerTelemetry, data.providerTelemetry || {});
+    proTaskQueue.push(...(data.proTaskQueue || []));
+    proAuditLogs.push(...(data.proAuditLogs || []));
+    for (const jobs of Object.values(savedJobsStore)) {
+      for (const job of Object.values(jobs)) jobCache[job.id] = job;
+    }
+    console.log(`👤 Loaded local user data from ${USER_DATA_PATH}`);
+  } catch (err) {
+    console.error('[USER DATA] Failed to load — starting fresh:', err.message);
+  }
+}
+
+function saveUserData() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const payload = JSON.stringify({
+      userSwipes,
+      savedJobs: savedJobsStore,
+      userSkillWeights,
+      providerTelemetry,
+      proTaskQueue,
+      proAuditLogs,
+    }, null, 2);
+    // Write to a temp file then rename, so a crash mid-write can't corrupt the data
+    const tmp = `${USER_DATA_PATH}.tmp`;
+    fs.writeFileSync(tmp, payload, 'utf8');
+    fs.renameSync(tmp, USER_DATA_PATH);
+  } catch (err) {
+    console.error('[USER DATA] Failed to save:', err.message);
+  }
+}
+
+loadUserData();
+
+const parseList = (value) => String(value || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
 
 /**
- * Dynamic TF-IDF Match Scorer: Weights candidate skills, experience tier, & swipe history.
+ * Match scorer (0–100). Points available:
+ *   Profile skills overlap .... 35   (skills from your profile / resume)
+ *   Role / keyword fit ........ 25   (a preferred role in the job title = full points)
+ *   Experience level fit ...... 15
+ *   Location fit .............. 10
+ *   Learned from swipes ....... 15   (skills you've swiped right on before)
+ * A job with nothing in common with you scores near 0 instead of looking like a 70% match.
  */
-function calculateDynamicMatchScore(userId, job, searchKeywords = '', searchLocation = '', targetExpLevel = 'all') {
-  let score = 70; // Baseline match score
+function calculateDynamicMatchScore(userId, job, searchKeywords = '', searchLocation = '', targetExpLevel = 'all', profile = {}) {
+  let score = 0;
 
   const jobTitle = (job.title || '').toLowerCase();
   const jobDesc = (job.description || '').toLowerCase();
+  const jobText = `${jobTitle} ${jobDesc}`;
   const jobSkills = (job.skills || []).map((s) => s.toLowerCase());
 
-  // Experience Level Alignment (+10 pts for matching experience tier)
+  // 1. Profile skill overlap (35). Check the full text, not just the 6 extracted pills,
+  //    so skills outside the KNOWN_SKILLS list still count.
+  const profileSkills = (profile.skills || []).map((s) => s.toLowerCase()).filter((s) => s.length > 1);
+  if (profileSkills.length > 0) {
+    const hits = profileSkills.filter((s) => jobSkills.includes(s) || containsTerm(jobText, s));
+    // Matching ~5 of your skills is a strong fit; more doesn't add further points
+    score += Math.round(35 * Math.min(hits.length / Math.min(profileSkills.length, 5), 1));
+  }
+
+  // 2. Role / keyword fit (25). Title hits count more than description hits.
+  const roleTerms = [
+    ...(profile.roles || []).map((r) => r.toLowerCase()),
+    ...String(searchKeywords).toLowerCase().replace(/"/g, '').split(/\s+/).filter((t) => t.length > 2),
+  ];
+  if (roleTerms.length > 0) {
+    let rolePts = 0;
+    for (const term of new Set(roleTerms)) {
+      if (jobTitle.includes(term)) rolePts += 25; // your target role is the job title
+      else if (jobDesc.includes(term)) rolePts += 8;
+    }
+    score += Math.min(rolePts, 25);
+  }
+
+  // 3. Experience level fit (15)
   const exp = String(targetExpLevel).toLowerCase();
-  if (exp === 'entry' || exp === 'junior') {
-    if (jobTitle.includes('junior') || jobTitle.includes('entry') || jobTitle.includes('associate') || jobTitle.includes('intern') || jobTitle.includes('trainee') || jobDesc.includes('junior') || jobDesc.includes('entry level')) {
-      score += 10;
-    } else if (jobTitle.includes('senior') || jobTitle.includes('lead') || jobTitle.includes('principal') || jobTitle.includes('staff')) {
-      score -= 8; // Deprioritize senior roles if candidate explicitly requested Junior/Entry
-    }
-  } else if (exp === 'mid') {
-    if (!jobTitle.includes('senior') && !jobTitle.includes('lead') && !jobTitle.includes('principal') && !jobTitle.includes('junior') && !jobTitle.includes('intern')) {
-      score += 8;
-    }
-  } else if (exp === 'senior' || exp === 'lead') {
-    if (jobTitle.includes('senior') || jobTitle.includes('lead') || jobTitle.includes('principal') || jobTitle.includes('staff') || jobTitle.includes('head') || jobTitle.includes('architect')) {
-      score += 10;
-    }
-  }
+  const isSenior = /\b(senior|sr\.?|lead|principal|staff|head|director|architect)\b/.test(jobTitle);
+  const isJunior = /\b(junior|jr\.?|entry|associate|intern|trainee|graduate)\b/.test(jobTitle);
+  if (exp === 'all' || !exp) score += 8;
+  else if (exp === 'entry' || exp === 'junior') score += isJunior ? 15 : isSenior ? 0 : 8;
+  else if (exp === 'mid') score += !isSenior && !isJunior ? 15 : 5;
+  else if (exp === 'senior' || exp === 'lead') score += isSenior ? 15 : isJunior ? 0 : 8;
 
-  // Location Alignment (up to +12 pts)
-  if (searchLocation) {
-    const loc = (job.location || '').toLowerCase();
-    if (loc.includes(searchLocation.toLowerCase()) || loc.includes('remote') || loc.includes('worldwide')) {
-      score += 12;
-    }
-  }
+  // 4. Location fit (10)
+  const loc = (job.location || '').toLowerCase();
+  if (!searchLocation) score += 5;
+  else if (loc.includes(searchLocation.toLowerCase())) score += 10;
+  else if (loc.includes('remote') || loc.includes('worldwide') || loc.includes('anywhere')) score += 8;
 
-  // Keyword / Role Alignment (up to +12 pts)
-  if (searchKeywords) {
-    const kwTerms = searchKeywords.toLowerCase().split(/\s+/).filter((t) => t.length > 2);
-    let kwHits = 0;
-    for (const kw of kwTerms) {
-      if (jobTitle.includes(kw) || jobDesc.includes(kw)) kwHits++;
-    }
-    score += Math.min(kwHits * 4, 12);
-  }
-
-  // Learned Skill Boosting via User Preference Vector (TF-IDF Weighting)
+  // 5. Learned preferences from right swipes (15)
   const learnedWeights = userSkillWeights[userId] || {};
   let skillBonus = 0;
   for (const skill of jobSkills) {
-    if (learnedWeights[skill]) {
-      skillBonus += Math.min(learnedWeights[skill] * 2, 6);
-    }
+    if (learnedWeights[skill]) skillBonus += Math.min(learnedWeights[skill] * 2, 6);
   }
-  score += Math.min(skillBonus, 10);
+  score += Math.min(skillBonus, 15);
 
-  // Clamp score between 70% and 98%
-  return Math.max(70, Math.min(Math.round(score), 98));
+  return Math.max(0, Math.min(Math.round(score), 100));
+}
+
+/** Word-boundary-ish containment check that handles skills like "c++" or "node.js". */
+function containsTerm(text, term) {
+  let idx = text.indexOf(term);
+  while (idx !== -1) {
+    const before = idx === 0 ? ' ' : text[idx - 1];
+    const after = idx + term.length >= text.length ? ' ' : text[idx + term.length];
+    if (!/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after)) return true;
+    idx = text.indexOf(term, idx + 1);
+  }
+  return false;
 }
 
 /**
@@ -479,7 +559,7 @@ function isBlacklistedJob(job) {
 }
 
 // ─── 30-Day Auto-Expiring Disk Archiving Engine ─────────────────────────────
-const ARCHIVE_FILE_PATH = path.join(__dirname, 'jobs_archive.json');
+const ARCHIVE_FILE_PATH = path.join(DATA_DIR, 'jobs_archive.json');
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 let archivedJobsMap = {};
 
@@ -526,6 +606,7 @@ function loadArchivedJobs() {
 function saveArchivedJobs() {
   try {
     const list = Object.values(archivedJobsMap);
+    fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(ARCHIVE_FILE_PATH, JSON.stringify(list, null, 2), 'utf8');
   } catch (err) {
     console.error('[ARCHIVE] Failed to save jobs archive to disk:', err.message);
@@ -810,6 +891,8 @@ async function fetchFromArbeitnow() {
  * Fetch jobs from the Jooble API.
  */
 async function fetchFromJooble(keywords = '', location = '', page = 1) {
+  if (!JOOBLE_API_URL) return { jobs: [], totalCount: 0 };
+
   const body = {
     keywords,
     location,
@@ -855,10 +938,65 @@ async function fetchFromJooble(keywords = '', location = '', page = 1) {
   return { jobs: formattedJobs, totalCount };
 }
 
+// ─── Provider fetch cache ────────────────────────────────────────────────────
+// Calling all four providers on every request is slow and risks rate limits.
+// Results are reused for 10 minutes per (query, location), which also keeps
+// paging stable: page 2 is drawn from the same pool as page 1.
+const FETCH_CACHE_TTL_MS = 10 * 60 * 1000;
+const fetchCache = new Map(); // key -> { at, jobs }
+
+async function fetchAllProviders(joobleQuery, searchLocation) {
+  const key = `${joobleQuery}::${searchLocation}`.toLowerCase();
+  const cached = fetchCache.get(key);
+  if (cached && Date.now() - cached.at < FETCH_CACHE_TTL_MS) return cached.jobs;
+
+  const [remotiveJobs, joobleResult, jobicyJobs, arbeitJobs] = await Promise.all([
+    fetchFromRemotive(),
+    fetchFromJooble(joobleQuery, searchLocation, 1).catch((err) => {
+      console.error('[JOOBLE] Error:', err.message);
+      return { jobs: [], totalCount: 0 };
+    }),
+    fetchFromJobicy(),
+    fetchFromArbeitnow(),
+  ]);
+
+  const jobs = [...remotiveJobs, ...jobicyJobs, ...arbeitJobs, ...(joobleResult.jobs || [])]
+    .filter((job) => job.link && !isBlacklistedJob(job));
+
+  // Only cache non-empty results so an outage doesn't stick for 10 minutes
+  if (jobs.length > 0) fetchCache.set(key, { at: Date.now(), jobs });
+  return jobs;
+}
+
+/**
+ * Builds the search query sent to Jooble (the only provider that accepts keywords).
+ * Priority: explicit keywords > your preferred roles/resume roles + top skills > category.
+ */
+function buildSearchQuery({ keywords, roles, skills, category, expLevel }) {
+  let query;
+  if (keywords) {
+    query = keywords;
+  } else if (roles.length > 0 || skills.length > 0) {
+    // Jooble treats space-separated words loosely; quote multi-word roles
+    const roleTerms = roles.slice(0, 3).map((r) => (r.includes(' ') ? `"${r}"` : r));
+    query = [...roleTerms, ...skills.slice(0, 2)].join(' ');
+  } else {
+    query = CATEGORY_KEYWORDS[category] ?? CATEGORY_KEYWORDS.all;
+  }
+  if ((expLevel === 'junior' || expLevel === 'entry') && !/junior/i.test(query)) {
+    query = `Junior ${query}`;
+  }
+  return query.trim() || CATEGORY_KEYWORDS.all;
+}
+
 /**
  * GET /api/jobs
- * Returns a feed of jobs that the user HAS NOT swiped on yet.
- * Always queries live APIs (Remotive, Jooble, Jobicy, Arbeitnow) to return active positions.
+ * Returns a ranked feed of jobs that the user HAS NOT swiped on yet.
+ * Query params:
+ *   userId (required), keywords, location, category, experienceLevel, page, limit,
+ *   skills, roles — comma-separated lists from your profile/resume; used for both
+ *                   searching and scoring.
+ *   profileSearch=1 — search by profile even though a category is set (it was auto-picked)
  */
 app.get('/api/jobs', async (req, res) => {
   const { userId, keywords, location, category, experienceLevel, page, limit } = req.query;
@@ -868,17 +1006,22 @@ app.get('/api/jobs', async (req, res) => {
   }
 
   const effectiveCategory = category ? String(category).toLowerCase() : 'all';
-  const categoryKeyword = CATEGORY_KEYWORDS[effectiveCategory] ?? CATEGORY_KEYWORDS.all;
-  const rawKeywords = keywords ? String(keywords) : categoryKeyword;
-  let searchKeywords = rawKeywords.trim() || 'Developer Designer "Product Manager"';
   const searchLocation = location ? String(location) : '';
   const searchExpLevel = experienceLevel ? String(experienceLevel).toLowerCase() : 'all';
+  const profile = { skills: parseList(req.query.skills), roles: parseList(req.query.roles) };
+  const explicitKeywords = keywords ? String(keywords).trim() : '';
 
-  // Expand search keywords if candidate requests Junior or Entry level positions
-  let joobleQuery = searchKeywords;
-  if (searchExpLevel === 'junior' || searchExpLevel === 'entry') {
-    joobleQuery = keywords ? `Junior ${String(keywords)}` : 'Junior Developer';
-  }
+  // Search by your profile roles/skills unless you typed keywords or deliberately picked a
+  // different category. profileSearch=1 means the category was auto-picked from your profile.
+  const useProfileSearch = !explicitKeywords
+    && (effectiveCategory === 'all' || effectiveCategory === 'custom' || req.query.profileSearch === '1');
+  const searchKeywords = buildSearchQuery({
+    keywords: explicitKeywords,
+    roles: useProfileSearch ? profile.roles : [],
+    skills: useProfileSearch ? profile.skills : [],
+    category: effectiveCategory,
+    expLevel: searchExpLevel,
+  });
 
   const requestedPage = Number.parseInt(page, 10);
   const requestedLimit = Number.parseInt(limit, 10);
@@ -889,61 +1032,59 @@ app.get('/api/jobs', async (req, res) => {
 
   const userHistory = userSwipes[userId] || {};
 
-  // 2. Fetch fresh live jobs (Remotive prioritized + Jooble + Jobicy + Arbeitnow)
-  try {
-    const [remotiveJobs, joobleResult, jobicyJobs, arbeitJobs] = await Promise.all([
-      fetchFromRemotive(),
-      fetchFromJooble(joobleQuery, searchLocation, pageNum).catch(() => ({ jobs: [], totalCount: 0 })),
-      fetchFromJobicy(),
-      fetchFromArbeitnow(),
-    ]);
-
-    const combinedFresh = [...remotiveJobs, ...jobicyJobs, ...arbeitJobs, ...(joobleResult.jobs || [])]
-      .filter((job) => !isBlacklistedJob(job));
-
-    archiveJobs(combinedFresh);
-
-    const unswipedJobs = combinedFresh
+  const rankAndPage = (pool) => {
+    const ranked = pool
       .filter((job) => !userHistory[job.id] && isLocationMatch(job.location, searchLocation) && isExperienceLevelMatch(job.title, job.description, searchExpLevel))
-      .map((job) => {
-        const score = calculateDynamicMatchScore(userId, job, searchKeywords, searchLocation, searchExpLevel);
-        return { ...job, matchScore: score };
-      })
+      .map((job) => ({
+        ...job,
+        matchScore: calculateDynamicMatchScore(userId, job, explicitKeywords, searchLocation, searchExpLevel, profile),
+      }))
       .sort((a, b) => (b.matchScore || 0) - (a.matchScore || 0));
-
-    const pagedJobs = unswipedJobs.slice(0, limitNum);
-
-    return res.json({
-      message: 'Direct ATS jobs fetched & archived successfully',
-      count: pagedJobs.length,
-      totalUnswiped: unswipedJobs.length,
-      category: effectiveCategory,
-      source: 'multi_source_api',
-      warning: null,
+    const start = (pageNum - 1) * limitNum;
+    return {
+      ranked,
+      paged: ranked.slice(start, start + limitNum),
       pagination: {
         page: pageNum,
         limit: limitNum,
-        total: unswipedJobs.length,
-        totalPages: unswipedJobs.length > 0 ? Math.ceil(unswipedJobs.length / limitNum) : 0,
-        hasNextPage: unswipedJobs.length > pageNum * limitNum,
+        total: ranked.length,
+        totalPages: ranked.length > 0 ? Math.ceil(ranked.length / limitNum) : 0,
+        hasNextPage: ranked.length > pageNum * limitNum,
         hasPreviousPage: pageNum > 1,
       },
-      jobs: pagedJobs,
-    });
+    };
+  };
+
+  let pool = [];
+  let warning = null;
+  try {
+    pool = await fetchAllProviders(searchKeywords, searchLocation);
+    archiveJobs(pool);
   } catch (error) {
-    console.error('[MULTI-SOURCE] Error fetching jobs, falling back to local archive:', error.message);
-    const unswipedLocal = allArchived.filter((job) => !userHistory[job.id]);
-    const fallbackPaged = unswipedLocal.slice(0, limitNum);
-    return res.json({
-      message: 'Jobs fetched from local fallback archive',
-      count: fallbackPaged.length,
-      totalUnswiped: unswipedLocal.length,
-      category: effectiveCategory,
-      source: 'local_archive_fallback',
-      warning: error.message,
-      jobs: fallbackPaged,
-    });
+    warning = error.message;
+    console.error('[MULTI-SOURCE] Error fetching jobs:', error.message);
   }
+
+  // If live providers failed or returned nothing, fall back to the 30-day disk archive
+  const usingArchive = pool.length === 0;
+  if (usingArchive) {
+    pool = Object.values(archivedJobsMap);
+    warning = warning || 'Live providers returned no jobs; showing archived jobs.';
+  }
+
+  const { ranked, paged, pagination } = rankAndPage(pool);
+
+  return res.json({
+    message: usingArchive ? 'Jobs fetched from local fallback archive' : 'Live jobs fetched & archived successfully',
+    count: paged.length,
+    totalUnswiped: ranked.length,
+    category: effectiveCategory,
+    searchQuery: searchKeywords,
+    source: usingArchive ? 'local_archive_fallback' : 'multi_source_api',
+    warning,
+    pagination,
+    jobs: paged,
+  });
 });
 
 /**
@@ -980,9 +1121,14 @@ app.post('/api/swipe', (req, res) => {
     providerTelemetry[provider].leftSwipes += 1;
   }
 
-  // Learn User Preferences on Right Swipe (TF-IDF Skill Weighting)
+  const targetJob = jobCache[jobId] || (job && typeof job === 'object' ? { ...job, id: jobId } : null);
+  if (!savedJobsStore[userId]) savedJobsStore[userId] = {};
+
   if (direction === 'right') {
-    const targetJob = job || jobCache[jobId];
+    // Keep a full copy so the saved job is still there after it leaves the 30-day archive
+    if (targetJob) savedJobsStore[userId][jobId] = targetJob;
+
+    // Learn User Preferences on Right Swipe (skill weighting)
     if (targetJob && Array.isArray(targetJob.skills)) {
       if (!userSkillWeights[userId]) userSkillWeights[userId] = {};
       for (const skill of targetJob.skills) {
@@ -990,7 +1136,12 @@ app.post('/api/swipe', (req, res) => {
         userSkillWeights[userId][key] = (userSkillWeights[userId][key] || 0) + 1;
       }
     }
+  } else {
+    // Swiping left on something previously saved un-saves it
+    delete savedJobsStore[userId][jobId];
   }
+
+  saveUserData();
 
   console.log(`[SWIPE] User ${userId} swiped ${direction} on [${provider}] job ${jobId}`);
 
@@ -1062,23 +1213,22 @@ app.get('/api/saved-jobs', (req, res) => {
 
   const userHistory = userSwipes[userId] || {};
   const savedJobIds = Object.keys(userHistory).filter((jobId) => userHistory[jobId] === 'right');
+  const stored = savedJobsStore[userId] || {};
 
-  // Look up each saved job from the cache
+  // Prefer the persisted copy; fall back to the in-memory cache
   const savedJobs = savedJobIds
-    .map((jobId) => jobCache[jobId])
+    .map((jobId) => stored[jobId] || jobCache[jobId])
     .filter(Boolean);
 
   res.json({
     message: 'Saved jobs fetched successfully',
     count: savedJobs.length,
-    source: 'jooble',
+    source: 'local_store',
     jobs: savedJobs,
   });
 });
 
-// ─── Pro Guided Auto-Apply Workflow & Audit Log Stores (Phases 13 & 18) ─────
-const proTaskQueue = [];
-const proAuditLogs = [];
+// ─── Pro Guided Auto-Apply Workflow & Audit Log (stores declared with persistence above) ─
 
 /**
  * GET /api/pro/queue
@@ -1126,6 +1276,7 @@ app.post('/api/pro/queue', (req, res) => {
   };
 
   proAuditLogs.push(auditEntry);
+  saveUserData();
 
   res.json({ success: true, task, auditEntry });
 });
@@ -1207,22 +1358,32 @@ app.get('/api/csv/validate', (_req, res) => {
   });
 });
 
-// Start the API server
-const server = app.listen(PORT, () => {
-  console.log(`🚀 CareerMatch Backend running on http://localhost:${PORT}`);
-  console.log(`   Powered by Jooble API`);
-  console.log(`\nTest the API in your browser or Postman:`);
-  console.log(`-> GET  http://localhost:${PORT}/api/jobs?userId=test_user`);
-  console.log(`-> GET  http://localhost:${PORT}/api/jobs?userId=test_user&keywords=react&location=remote`);
-  console.log(`-> GET  http://localhost:${PORT}/api/jobs?userId=test_user&category=engineering`);
-  console.log(`-> GET  http://localhost:${PORT}/api/csv/validate`);
-  console.log(`-> GET  http://localhost:${PORT}/api/pro/queue`);
-});
+// Start the API server (only when run directly, so tests can import the app)
+if (require.main === module) {
+  const server = app.listen(PORT, () => {
+    console.log(`🚀 CareerMatch Backend running on http://localhost:${PORT}`);
+    console.log(`   Your data is saved locally in ${USER_DATA_PATH}`);
+    console.log(`\nTest the API in your browser or Postman:`);
+    console.log(`-> GET  http://localhost:${PORT}/api/jobs?userId=test_user`);
+    console.log(`-> GET  http://localhost:${PORT}/api/jobs?userId=test_user&roles=Data%20Analyst&skills=SQL,Python`);
+    console.log(`-> GET  http://localhost:${PORT}/api/jobs?userId=test_user&category=engineering`);
+  });
 
-server.on('error', (err) => {
-  if (err.code === 'EADDRINUSE') {
-    console.warn(`⚠️ Port ${PORT} is currently occupied by a background process. Serving API on existing server instance.`);
-  } else {
-    console.error('Server startup error:', err);
-  }
-});
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(`❌ Port ${PORT} is already in use. Stop the other process or set PORT in .env.`);
+      process.exit(1);
+    } else {
+      console.error('Server startup error:', err);
+    }
+  });
+}
+
+module.exports = {
+  app,
+  calculateDynamicMatchScore,
+  buildSearchQuery,
+  isExperienceLevelMatch,
+  isLocationMatch,
+  extractCvProfileData,
+};

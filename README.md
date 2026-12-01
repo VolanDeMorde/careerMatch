@@ -30,7 +30,7 @@ CareerMatch delivers an intuitive, fast, and engaging job search experience insp
 ```
 CareerMatch/
 ├── jobswipe_backend.js      # Express API server (port 3000) — scoring engine, job aggregation, CV parser
-├── jobs_archive.json        # Auto-managed 30-day rolling disk archive of fetched jobs (fallback source)
+├── data/                    # Local, git-ignored: jobs_archive.json (30-day job cache) + user_data.json (your swipes & saved jobs)
 ├── package.json             # Root monorepo workspace & script runner
 ├── tests/
 │   └── backend.test.js      # Backend health & CSV catalog integrity test suite
@@ -68,12 +68,16 @@ CareerMatch/
 
 ---
 
+## 💾 Local Data
+
+Everything is saved on your machine in `data/` (git-ignored): swipes, saved jobs, learned skill preferences, and the apply queue survive restarts. Delete `data/user_data.json` to start fresh.
+
 ## 🌐 API Endpoints
 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `GET` | `/api/health` | Server liveness check |
-| `GET` | `/api/jobs` | Fetch ranked, unswiped jobs (multi-source live feed) |
+| `GET` | `/api/jobs` | Fetch ranked, unswiped jobs. Pass `roles` and `skills` (comma-separated) to search and score by your resume |
 | `POST` | `/api/swipe` | Record a swipe; updates telemetry & skill weights |
 | `GET` | `/api/saved-jobs` | Retrieve right-swiped jobs for a user |
 | `POST` | `/api/parse-cv` | Upload & parse a PDF/DOCX resume |
@@ -128,7 +132,9 @@ cp mobile/.env.example mobile/.env    # Mobile client
 | Variable | Where | Description |
 | :--- | :--- | :--- |
 | `PORT` | Root `.env` | Backend server port (default: `3000`) |
-| `JOOBLE_API_KEY` | Root `.env` | *(Optional)* Jooble Job Search API key |
+| `JOOBLE_API_KEY` | Root `.env` | *(Optional)* Jooble API key. Without it Jooble is skipped; the other 3 sources still work |
+| `CAREERMATCH_DATA_DIR` | Root `.env` | *(Optional)* Where local data is stored (default: `./data`) |
+| `VITE_API_URL` | `web/.env` | *(Optional)* Backend URL (default: `http://localhost:3000`) |
 | `FIREBASE_PROJECT_ID` | Root `.env` | *(Optional)* Firebase Admin SDK project |
 | `VITE_FIREBASE_*` | `web/.env` | *(Optional)* Firebase Web SDK config |
 | `EXPO_PUBLIC_API_URL` | `mobile/.env` | Backend URL for mobile (e.g. `http://10.0.2.2:3000` for Android emulator, or your LAN IP for physical devices) |
@@ -157,7 +163,7 @@ npm run dev:mobile       # Mobile (starts Expo dev server — scan QR with Expo 
 ## 🧪 Testing & Verification
 
 ```bash
-# Run backend API & integrity tests (3 tests)
+# Run backend tests (no server needed; uses a temp data folder)
 npm test
 
 # Build & typecheck the web application for production

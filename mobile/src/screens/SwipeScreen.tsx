@@ -36,16 +36,14 @@ export const SwipeScreen = ({ session, profile }: SwipeScreenProps) => {
 
       const targetLocation = locationFilter.trim() || 'Remote';
       const customTerm = category === 'custom' ? customKeyword.trim() || undefined : undefined;
-      const fetched = await fetchJobs(session.userId, category, 1, 30, customTerm, targetLocation);
-
-      // Simple match score calculation
-      const scored = fetched.map((job) => {
-        const userSkills = profile.skills.map((s) => s.toLowerCase());
-        const jobSkills = (job.skills || []).map((s) => s.toLowerCase());
-        const matchCount = jobSkills.filter((s) => userSkills.includes(s)).length;
-        const score = Math.min(98, Math.max(55, 60 + matchCount * 10));
-        return { ...job, matchScore: score };
+      const fetched = await fetchJobs(session.userId, category, 1, 30, customTerm, targetLocation, {
+        skills: profile.skills,
+        roles: profile.preferredRoles,
+        experienceLevel: profile.experienceLevel,
       });
+
+      // Backend returns a 0–100 matchScore based on your profile skills, roles, level and location
+      const scored = fetched;
 
       setCards(scored);
     } catch (err) {

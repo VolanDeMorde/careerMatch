@@ -34,7 +34,7 @@ export type JobCategory =
   | 'finance'
   | 'custom';
 
-const API_BASE_URL = 'http://localhost:3000';
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
 export const fetchJobs = async (
   userId: string,
@@ -44,6 +44,7 @@ export const fetchJobs = async (
   keywords?: string,
   location?: string,
   experienceLevel?: string,
+  profile?: { skills?: string[]; roles?: string[]; searchByProfile?: boolean },
 ): Promise<Job[]> => {
   const params = new URLSearchParams({
     userId,
@@ -55,6 +56,10 @@ export const fetchJobs = async (
   if (keywords) params.set('keywords', keywords);
   if (location) params.set('location', location);
   if (experienceLevel) params.set('experienceLevel', experienceLevel);
+  // Your profile/resume roles and skills drive the search and the match score
+  if (profile?.skills?.length) params.set('skills', profile.skills.join(','));
+  if (profile?.roles?.length) params.set('roles', profile.roles.join(','));
+  if (profile?.searchByProfile) params.set('profileSearch', '1');
 
   const response = await fetch(`${API_BASE_URL}/api/jobs?${params.toString()}`);
 

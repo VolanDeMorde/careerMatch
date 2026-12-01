@@ -52,3 +52,6 @@ Thumbs.db
 *.sw?
 
 
+
+# Local user data (swipes, saved jobs, apply queue) — personal, never commit
+data/
