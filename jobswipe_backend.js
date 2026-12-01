@@ -11,6 +11,7 @@ const { PDFParse } = require('pdf-parse');
 const mammoth = require('mammoth');
 const fs = require('fs');
 const path = require('path');
+const companyBoards = require('./sources/companyBoards');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -961,6 +962,79 @@ async function fetchFromJooble(keywords = '', location = '', page = 1) {
   return { jobs: formattedJobs, totalCount };
 }
 
+// ─── Company job boards (Greenhouse / Lever / Ashby / RemoteOK) ─────────────
+// Collected in the background (on startup, then every few hours) because there are
+// thousands of postings across ~90 companies — far too many to fetch per request.
+const COMPANY_SOURCES = new Set(['Greenhouse', 'Lever', 'Ashby', 'RemoteOK']);
+const COMPANY_REFRESH_HOURS = Number(process.env.COMPANY_REFRESH_HOURS) || 6;
+let companyJobsPool = [];
+const companyBoardsStatus = { lastRefresh: null, refreshing: false, jobCount: 0, boards: [] };
+
+/** Turn a raw company-board job into the full card shape the apps expect. */
+function enrichJob(raw) {
+  const title = stripHtml(raw.title);
+  const richDetails = buildRichJobDetails(title, raw.company, raw.descriptionHtml, [], raw.salary);
+  const skills = extractSkills(title, richDetails.description);
+  const geoInfo = extractGeoLockInfo(raw.location, richDetails.description);
+  return {
+    id: raw.id,
+    title,
+    company: raw.company,
+    companyUrl: raw.link,
+    location: raw.location,
+    geoLock: geoInfo.isGeoLocked ? geoInfo.label : null,
+    salary: raw.salary,
+    bio: richDetails.description.slice(0, 250) + (richDetails.description.length > 250 ? '...' : ''),
+    description: richDetails.description,
+    responsibilities: richDetails.responsibilities,
+    qualifications: richDetails.qualifications,
+    benefits: richDetails.benefits,
+    skills,
+    link: raw.link,
+    applyUrl: raw.link,
+    source: raw.source,
+    type: raw.type,
+    updated: raw.updated,
+  };
+}
+
+async function refreshCompanyJobs() {
+  if (companyBoardsStatus.refreshing) return;
+  companyBoardsStatus.refreshing = true;
+  const started = Date.now();
+  try {
+    const { jobs, reports } = await companyBoards.collectCompanyJobs();
+    const enriched = jobs.map(enrichJob).filter((job) => !isBlacklistedJob(job));
+    // Keep the old pool if everything failed (e.g. you're offline) rather than emptying the feed
+    if (enriched.length > 0) {
+      companyJobsPool = enriched;
+      archiveJobs(enriched);
+    }
+    const failed = reports.filter((r) => !r.ok);
+    Object.assign(companyBoardsStatus, { lastRefresh: new Date().toISOString(), jobCount: companyJobsPool.length, boards: reports });
+    console.log(`🏢 Company boards: ${enriched.length} developer jobs from ${reports.length - failed.length}/${reports.length} boards in ${((Date.now() - started) / 1000).toFixed(1)}s`
+      + (failed.length ? ` — failed: ${failed.map((r) => `${r.ats}/${r.board} (${r.error})`).join(', ')}` : ''));
+  } catch (err) {
+    console.error('[COMPANY BOARDS] Refresh failed:', err.message);
+  } finally {
+    companyBoardsStatus.refreshing = false;
+  }
+}
+
+/** Show company jobs right away after a restart, using what was archived last time. */
+function seedCompanyJobsFromArchive() {
+  companyJobsPool = Object.values(archivedJobsMap).filter((job) => COMPANY_SOURCES.has(job.source));
+  companyBoardsStatus.jobCount = companyJobsPool.length;
+}
+
+/**
+ * GET /api/sources/status
+ * Which company boards worked on the last refresh, and how many developer jobs each gave.
+ */
+app.get('/api/sources/status', (_req, res) => {
+  res.json({ ...companyBoardsStatus, refreshEveryHours: COMPANY_REFRESH_HOURS });
+});
+
 // ─── Provider fetch cache ────────────────────────────────────────────────────
 // Calling all four providers on every request is slow and risks rate limits.
 // Results are reused for 10 minutes per (query, location), which also keeps
@@ -1086,6 +1160,15 @@ app.get('/api/jobs', async (req, res) => {
   } catch (error) {
     warning = error.message;
     console.error('[MULTI-SOURCE] Error fetching jobs:', error.message);
+  }
+
+  // Add jobs collected from company job boards, skipping duplicates of the same posting
+  const seenLinks = new Set(pool.map((job) => job.link));
+  for (const job of companyJobsPool) {
+    if (!seenLinks.has(job.link)) {
+      seenLinks.add(job.link);
+      pool.push(job);
+    }
   }
 
   // If live providers failed or returned nothing, fall back to the 30-day disk archive
@@ -1383,6 +1466,12 @@ app.get('/api/csv/validate', (_req, res) => {
 
 // Start the API server (only when run directly, so tests can import the app)
 if (require.main === module) {
+  seedCompanyJobsFromArchive();
+  if (process.env.CAREERMATCH_DISABLE_COMPANY_BOARDS !== '1') {
+    refreshCompanyJobs();
+    setInterval(refreshCompanyJobs, COMPANY_REFRESH_HOURS * 60 * 60 * 1000).unref();
+  }
+
   const server = app.listen(PORT, () => {
     console.log(`🚀 CareerMatch Backend running on http://localhost:${PORT}`);
     console.log(`   Your data is saved locally in ${USER_DATA_PATH}`);
@@ -1404,6 +1493,10 @@ if (require.main === module) {
 
 module.exports = {
   app,
+  enrichJob,
+  refreshCompanyJobs,
+  companyBoardsStatus,
+  getCompanyJobsPool: () => companyJobsPool,
   calculateDynamicMatchScore,
   buildSearchQuery,
   isExperienceLevelMatch,

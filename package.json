@@ -10,7 +10,8 @@
     "dev:mobile": "npm --prefix mobile run start",
     "dev": "concurrently --kill-others-on-fail \"npm run dev:backend\" \"npm run dev:web\"",
     "build:web": "npm --prefix web run build",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "check-companies": "node scripts/checkCompanies.js"
   },
   "dependencies": {
     "concurrently": "^9.1.2",

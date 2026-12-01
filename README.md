@@ -30,6 +30,9 @@ CareerMatch delivers an intuitive, fast, and engaging job search experience insp
 ```
 CareerMatch/
 ├── jobswipe_backend.js      # Express API server (port 3000) — scoring engine, job aggregation, CV parser
+├── sources/companyBoards.js # Reads company job boards (Greenhouse / Lever / Ashby) + RemoteOK
+├── config/companies.json    # The companies to read — edit to add your own
+├── scripts/checkCompanies.js# `npm run check-companies` — reports which boards work
 ├── data/                    # Local, git-ignored: jobs_archive.json (30-day job cache) + user_data.json (your swipes & saved jobs)
 ├── package.json             # Root monorepo workspace & script runner
 ├── tests/
@@ -68,6 +71,25 @@ CareerMatch/
 
 ---
 
+## 🏢 Job Sources (no API keys needed)
+
+| Source | What it is | Key? |
+| :--- | :--- | :--- |
+| **Company job boards** | ~90 tech companies' own hiring-system feeds (Greenhouse, Lever, Ashby) — e.g. OpenAI, Anthropic, Stripe, Notion, Databricks, Figma. Jobs come straight from the employer with the real apply link. Developer roles only. | No |
+| RemoteOK | Remote tech jobs | No |
+| Remotive, Jobicy, Arbeitnow | Remote / EU job boards | No |
+| Jooble | Job search aggregator | Optional (`JOOBLE_API_KEY`) |
+
+Company boards are collected in the background on startup and every 6 hours (`COMPANY_REFRESH_HOURS`).
+
+**Add a company:** find its careers page. If the URL looks like `job-boards.greenhouse.io/NAME`, `jobs.lever.co/NAME` or `jobs.ashbyhq.com/NAME`, add `NAME` to that list in `config/companies.json`, then run:
+
+```bash
+npm run check-companies
+```
+
+It lists which boards work and how many developer jobs each has. `GET /api/sources/status` shows the same for the running server.
+
 ## 💾 Local Data
 
 Everything is saved on your machine in `data/` (git-ignored): swipes, saved jobs, learned skill preferences, and the apply queue survive restarts. Delete `data/user_data.json` to start fresh.
@@ -81,6 +103,7 @@ Everything is saved on your machine in `data/` (git-ignored): swipes, saved jobs
 | `POST` | `/api/swipe` | Record a swipe; updates telemetry & skill weights |
 | `GET` | `/api/saved-jobs` | Retrieve right-swiped jobs for a user |
 | `POST` | `/api/parse-cv` | Upload & parse a PDF/DOCX resume |
+| `GET` | `/api/sources/status` | Company job-board health from the last refresh |
 | `GET` | `/api/analytics` | Provider telemetry & top engaged skills |
 | `GET` | `/api/pro/queue` | View guided auto-apply task queue |
 | `POST` | `/api/pro/queue` | Queue a job for guided auto-apply |
